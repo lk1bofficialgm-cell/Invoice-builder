@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model BusinessProfile {
+  id                  String   @id @default(cuid())
+  businessName        String   @default("")
+  logoUrl             String?
+  address             String?
+  phone               String?
+  email               String?
+  website             String?
+  paymentInstructions String?
+  brandColor          String   @default("#4f46e5")
+  defaultTemplate     String   @default("modern")
+  language            String   @default("en")
+  currency            String   @default("USD")
+  updatedAt           DateTime @updatedAt
+}
+
+model Client {
+  id        String    @id @default(cuid())
+  name      String
+  company   String?
+  email     String?
+  phone     String?
+  address   String?
+  notes     String?
+  invoices  Invoice[]
+  createdAt DateTime  @default(now())
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
+  clientId      String
+  client        Client        @relation(fields: [clientId], references: [id])
+  issueDate     DateTime
+  dueDate       DateTime
+  status        String        @default("draft")
+  subtotal      Float         @default(0)
+  taxRate       Float         @default(0)
+  taxAmount     Float         @default(0)
+  discount      Float         @default(0)
+  discountType  String        @default("flat")
+  discountValue Float         @default(0)
+  total         Float         @default(0)
+  notes         String?
+  template      String        @default("modern")
+  shareSlug     String        @unique
+  items         InvoiceItem[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Float   @default(1)
+  unitPrice   Float   @default(0)
+  amount      Float   @default(0)
+  sortOrder   Int     @default(0)
+}
