@@ -39,11 +39,7 @@ Claude Code (on your Claude subscription) connects to the app through its built-
    | `ANTHROPIC_API_KEY` | optional | Turns on in-app chat and self-running agents |
    | `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH` | optional | Lets the in-app Builder edit this app's code |
 
-3. **Create the tables**: on your computer, put `DATABASE_URL` in `.env` and run:
-   ```bash
-   npm install
-   npx prisma db push
-   ```
+3. **Tables are created automatically** on every deploy (`scripts/db-push.mjs`). It never deletes data.
 4. **Connect Claude Code**: open the app → **Settings** and copy the `claude mcp add …` command. It looks like this:
    ```bash
    claude mcp add --transport http --scope user brain https://YOUR-APP.vercel.app/api/mcp \
