@@ -14,6 +14,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { STATIONS, station, type Status } from "@/lib/brain/stations";
 import type { WorldAgent } from "@/lib/brain/world";
+import { makeWorkbench, type BenchKind } from "./lab-workbenches";
 
 type Props = {
   agents: WorldAgent[];
@@ -83,31 +84,6 @@ function panelTexture(size = 512, base = "#1a1f33", line = "#262c48", tiles = 4)
 }
 
 type Screen = { tex: THREE.CanvasTexture; draw: (t: number) => void };
-
-function codeScreen(color: string): Screen {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 160;
-  const g = c.getContext("2d")!;
-  const lines = Array.from({ length: 40 }, () => ({ indent: Math.floor(rand(0, 4)), len: rand(20, 150), tone: Math.random() }));
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return {
-    tex,
-    draw(t) {
-      g.fillStyle = "#050a12"; g.fillRect(0, 0, 256, 160);
-      const off = Math.floor(t * 3) % lines.length;
-      for (let i = 0; i < 13; i++) {
-        const l = lines[(i + off) % lines.length];
-        g.fillStyle = l.tone > 0.7 ? "#e2e8f0" : color;
-        g.globalAlpha = 0.85;
-        g.fillRect(10 + l.indent * 14, 10 + i * 11, l.len, 5);
-      }
-      g.globalAlpha = 1;
-      if (Math.floor(t * 2) % 2) { g.fillStyle = color; g.fillRect(10, 10 + 12 * 11, 8, 6); }
-      tex.needsUpdate = true;
-    },
-  };
-}
 
 function textScreen(title: string, sub: string, color: string): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -288,6 +264,7 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
           g.add(led);
         }
       }
+      bench(g, "research", "#38bdf8", -3.8, 1, Math.PI / 2);
       anim.push((t) => {
         ledMats[0].emissiveIntensity = Math.sin(t * 7) > 0 ? 3 : 0.3;
         ledMats[1].emissiveIntensity = Math.sin(t * 4.3 + 1) > 0.2 ? 3 : 0.3;
@@ -328,37 +305,16 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
       anim.push((t) => { globe.rotation.y = t * 0.5; globe.position.y = 2.4 + Math.sin(t * 1.5) * 0.08; });
     }, 4);
 
-    // desk helper with monitors
-    function desk(g: THREE.Group, monitors: number, color: string, rotY: number) {
-      const d = new THREE.Group();
-      d.add(box(3.2, 0.08, 1.3, metalMid, 0, 1.0, 0));
-      for (const x of [-1.45, 1.45]) d.add(box(0.08, 1, 1.1, metalDark, x, 0.5, 0));
-      for (let i = 0; i < monitors; i++) {
-        const sc = codeScreen(color);
-        screens.push(sc);
-        const x = (i - (monitors - 1) / 2) * 1.05;
-        const mon = new THREE.Group();
-        mon.add(box(0.98, 0.62, 0.05, rubber, 0, 0, 0));
-        const face = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.55), new THREE.MeshBasicMaterial({ map: sc.tex, toneMapped: false }));
-        face.position.z = 0.03; mon.add(face);
-        mon.add(box(0.06, 0.35, 0.06, metalDark, 0, -0.45, -0.02));
-        mon.position.set(x, 1.6, -0.35);
-        mon.rotation.y = -x * 0.25;
-        d.add(mon);
-      }
-      d.add(box(1, 0.03, 0.35, rubber, 0, 1.06, 0.25)); // keyboard
-      // chair
-      const chair = new THREE.Group();
-      chair.add(cyl(0.35, 0.35, 0.1, rubber)).position.y = 0.6;
-      chair.add(box(0.6, 0.7, 0.08, rubber, 0, 1.0, 0.3));
-      chair.add(cyl(0.05, 0.05, 0.55, metalLight)).position.y = 0.3;
-      chair.position.set(0, 0, 1.2);
-      d.add(chair);
-      d.rotation.y = rotY;
-      g.add(d);
+    // Workbenches (Prism's kit): motion every frame, screens ~4x a second
+    function bench(g: THREE.Group, kind: BenchKind, accent: string, x: number, z: number, rotY: number, y = 0) {
+      const b = makeWorkbench(kind, accent);
+      b.group.position.set(x, y, z);
+      b.group.rotation.y = rotY;
+      g.add(b.group);
+      anim.push((t) => b.update(t));
     }
 
-    station3d("coding", (g) => desk(g, 3, "#4ade80", Math.PI / 2));
+    station3d("coding", (g) => bench(g, "code", "#4ade80", 0, 0, Math.PI / 2));
 
     // Docking Bay: charging pads
     station3d("idle", (g) => {
@@ -386,6 +342,7 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
       const tip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), glow(0xf472b6, 4)); tip.position.y = 0.9; elbow.add(tip);
       // glass hood
       const hood = box(2.4, 1.6, 2, glass, 0, 1.75, 0); hood.castShadow = false; g.add(hood);
+      bench(g, "fabricate", "#f472b6", 3.6, 0, -Math.PI / 2);
       anim.push((t) => {
         part.rotation.y = t * 0.8; part.rotation.x = t * 0.3;
         arm.rotation.y = -0.9 + Math.sin(t * 0.9) * 0.5;
@@ -397,7 +354,7 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
 
     // Comms Deck: desk + satellite dish
     station3d("writing", (g) => {
-      desk(g, 2, "#fbbf24", Math.PI);
+      bench(g, "write", "#fbbf24", 0, 0, Math.PI);
       const pole = cyl(0.06, 0.08, 2.6, metalLight); pole.position.set(-2.2, 1.3, 0.4); g.add(pole);
       const dish = new THREE.Mesh(new THREE.SphereGeometry(0.8, 24, 12, 0, Math.PI * 2, 0, Math.PI / 3.2), new THREE.MeshStandardMaterial({ color: 0xcfd6e6, metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide }));
       dish.position.set(-2.2, 2.8, 0.4); dish.rotation.x = -Math.PI / 2 + 0.6; dish.castShadow = true; g.add(dish);
@@ -416,6 +373,7 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
       bell.position.set(1.4, 1.18, 0.1); g.add(bell);
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: textScreen("REVIEW BAY", "Waiting for your OK", "#fb923c"), toneMapped: false }));
       sign.position.set(0, 0.6, 0.51); g.add(sign);
+      bench(g, "review", "#fb923c", 0, 0, 0, 1.18);
     }, 4.2);
 
     // Sim Lab: glass test chamber with a spinning test object
@@ -427,6 +385,7 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
       const scan = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.025, 8, 48), ringMat); scan.rotation.x = Math.PI / 2; g.add(scan);
       const cube = box(0.6, 0.6, 0.6, new THREE.MeshStandardMaterial({ color: 0xfca5a5, metalness: 0.4, roughness: 0.3, emissive: 0xdc2626, emissiveIntensity: 0.35 }), 0, 1.5, 0);
       g.add(cube);
+      bench(g, "test", "#f87171", 3.6, 0, -Math.PI / 2);
       anim.push((t) => {
         cube.rotation.set(t * 0.7, t, 0);
         scan.position.y = 0.4 + (Math.sin(t * 1.4) * 0.5 + 0.5) * 2.2;
