@@ -1,149 +1,90 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { getProfile } from "@/lib/profile";
-import { getServerDict } from "@/lib/i18n/server";
-import { formatDate, formatMoney } from "@/lib/format";
-import { effectiveStatus } from "@/lib/invoice";
-import { StatusPill } from "@/components/status-pill";
+import { getSettings } from "@/lib/settings";
+import { getBuilder } from "@/lib/brain/builder";
+import { modelLabel } from "@/lib/models";
 
-export const dynamic = "force-dynamic";
-
-export default async function DashboardPage() {
-  const { locale, dict } = getServerDict();
-  const [profile, invoices] = await Promise.all([
-    getProfile(),
-    prisma.invoice.findMany({
-      include: { client: { select: { name: true } } },
-      orderBy: { createdAt: "desc" },
+export default async function Home() {
+  const [settings, builder, agents, memoryCount, connectionCount, chatCount] = await Promise.all([
+    getSettings(),
+    getBuilder(),
+    prisma.agent.findMany({
+      where: { isBuilder: false },
+      include: { _count: { select: { memories: true, chats: true } }, teammates: true },
+      orderBy: { createdAt: "asc" },
     }),
+    prisma.memory.count(),
+    prisma.connection.count(),
+    prisma.conversation.count(),
   ]);
 
-  const monthStart = new Date();
-  monthStart.setDate(1);
-  monthStart.setHours(0, 0, 0, 0);
-
-  let outstanding = 0;
-  let paidThisMonth = 0;
-  let overdueCount = 0;
-  for (const inv of invoices) {
-    const status = effectiveStatus(inv.status, inv.dueDate);
-    if (status === "sent" || status === "overdue") outstanding += inv.total;
-    if (status === "overdue") overdueCount += 1;
-    if (inv.status === "paid" && inv.updatedAt >= monthStart)
-      paidThisMonth += inv.total;
-  }
-
-  const recent = invoices.slice(0, 5);
-  const needsSetup = !profile.businessName;
+  const stats = [
+    ["Agents", agents.length],
+    ["Memories", memoryCount],
+    ["Connections", connectionCount],
+    ["Chats", chatCount],
+  ] as const;
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">
-          {dict.dashboard.title}
-        </h1>
-        <Link href="/invoices/new" className="btn-primary px-6 py-3 text-base">
-          {dict.dashboard.newInvoice}
-        </Link>
+    <div className="mx-auto max-w-5xl space-y-8 p-4 md:p-8">
+      <header>
+        <h1 className="text-3xl font-bold">{settings.appName}</h1>
+        <p className="text-zinc-400">{settings.tagline}</p>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {stats.map(([label, n]) => (
+          <div key={label} className="card p-4">
+            <div className="text-2xl font-bold">{n}</div>
+            <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
+          </div>
+        ))}
       </div>
 
-      {needsSetup && (
-        <div className="card border-indigo-200 bg-indigo-50/50 p-5">
-          <h2 className="font-semibold text-indigo-900">
-            {dict.dashboard.setupTitle}
-          </h2>
-          <p className="mt-1 text-sm text-indigo-800/80">
-            {dict.dashboard.setupBody}
-          </p>
-          <Link
-            href="/settings"
-            className="mt-3 inline-block text-sm font-semibold text-indigo-700 underline"
-          >
-            {dict.dashboard.setupCta} →
-          </Link>
-        </div>
-      )}
+      <Link href={`/agents/${builder.id}/chat`} className="card block p-5 transition hover:border-[var(--accent)]">
+        <div className="text-lg font-semibold">🛠️ Builder chat</div>
+        <p className="text-sm text-zinc-400">
+          Tell it what you want — “make a research agent”, “make Max and Ava teammates”, “change the color to green”,
+          or “add a notes page” — and it changes the app for you.
+        </p>
+      </Link>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {dict.dashboard.outstanding}
-          </p>
-          <p className="mt-2 text-3xl font-bold tracking-tight">
-            {formatMoney(outstanding, profile.currency, locale)}
-          </p>
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Your agents</h2>
+          <Link href="/agents/new" className="btn-primary">+ New agent</Link>
         </div>
-        <div className="card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {dict.dashboard.paidThisMonth}
-          </p>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-emerald-600">
-            {formatMoney(paidThisMonth, profile.currency, locale)}
-          </p>
-        </div>
-        <div className="card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {dict.dashboard.overdueCount}
-          </p>
-          <p
-            className={`mt-2 text-3xl font-bold tracking-tight ${
-              overdueCount > 0 ? "text-red-600" : ""
-            }`}
-          >
-            {overdueCount}
-          </p>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <h2 className="font-semibold">{dict.dashboard.recentInvoices}</h2>
-          <Link
-            href="/invoices"
-            className="text-sm font-medium text-indigo-600 hover:underline"
-          >
-            {dict.dashboard.viewAll} →
-          </Link>
-        </div>
-        {recent.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-slate-500">
-            {dict.dashboard.noInvoices}
-          </p>
+        {agents.length === 0 ? (
+          <div className="card p-8 text-center text-zinc-400">
+            No agents yet. Create one, or ask the Builder to make one for you.
+          </div>
         ) : (
-          <table className="w-full text-sm">
-            <tbody>
-              {recent.map((inv) => {
-                const status = effectiveStatus(inv.status, inv.dueDate);
-                return (
-                  <tr
-                    key={inv.id}
-                    className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
-                  >
-                    <td className="px-5 py-3">
-                      <Link
-                        href={`/invoices/${inv.id}`}
-                        className="font-semibold text-indigo-600 hover:underline"
-                      >
-                        {inv.invoiceNumber}
-                      </Link>
-                    </td>
-                    <td className="px-5 py-3">{inv.client.name}</td>
-                    <td className="px-5 py-3 text-slate-500">
-                      {formatDate(inv.dueDate, locale)}
-                    </td>
-                    <td className="px-5 py-3">
-                      <StatusPill status={status} label={dict.status[status]} />
-                    </td>
-                    <td className="px-5 py-3 text-right font-semibold">
-                      {formatMoney(inv.total, profile.currency, locale)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="grid gap-3 md:grid-cols-2">
+            {agents.map((a) => (
+              <div key={a.id} className="card p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-lg font-semibold">{a.emoji} {a.name}</div>
+                    <p className="truncate text-sm text-zinc-400">{a.role || "No role yet"}</p>
+                  </div>
+                  <span className="pill shrink-0">{modelLabel(a.model)}</span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-400">
+                  <span className="pill">🧠 {a._count.memories} memories</span>
+                  <span className="pill">💬 {a._count.chats} chats</span>
+                  {a.teammates.length > 0 && (
+                    <span className="pill">🤝 {a.teammates.map((t) => t.name).join(", ")}</span>
+                  )}
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <Link href={`/agents/${a.id}/chat`} className="btn-primary">Chat</Link>
+                  <Link href={`/agents/${a.id}`} className="btn-secondary">Train</Link>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

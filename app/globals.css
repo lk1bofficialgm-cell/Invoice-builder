@@ -2,41 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --accent: #8b5cf6;
+}
+
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    @apply bg-zinc-950 text-zinc-100 antialiased;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 40%, transparent);
   }
 }
 
 @layer components {
   .input {
-    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100;
+    @apply w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-500 focus:border-[var(--accent)];
   }
   .label {
-    @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500;
+    @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-400;
   }
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
-    @apply btn bg-indigo-600 text-white shadow-sm hover:bg-indigo-700;
+    @apply btn bg-[var(--accent)] text-white hover:brightness-110;
   }
   .btn-secondary {
-    @apply btn border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50;
+    @apply btn border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800;
   }
   .btn-danger {
-    @apply btn border border-red-200 bg-white text-red-600 hover:bg-red-50;
+    @apply btn border border-red-900 bg-transparent text-red-400 hover:bg-red-950;
   }
   .card {
-    @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+    @apply rounded-xl border border-zinc-800 bg-zinc-900/60;
   }
-}
-
-@media print {
-  .no-print {
-    display: none !important;
+  .pill {
+    @apply inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-xs text-zinc-300;
   }
-  body {
-    background: white !important;
+  .accent-text {
+    color: var(--accent);
   }
 }

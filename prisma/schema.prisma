@@ -7,64 +7,69 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model BusinessProfile {
-  id                  String   @id @default(cuid())
-  businessName        String   @default("")
-  logoUrl             String?
-  address             String?
-  phone               String?
-  email               String?
-  website             String?
-  paymentInstructions String?
-  brandColor          String   @default("#4f46e5")
-  defaultTemplate     String   @default("modern")
-  language            String   @default("en")
-  currency            String   @default("USD")
-  updatedAt           DateTime @updatedAt
+// App-wide look & feel. The Builder agent can change these from chat.
+model AppSettings {
+  id          String   @id @default("app")
+  appName     String   @default("Brain")
+  accentColor String   @default("#8b5cf6")
+  tagline     String   @default("Train your agents. Grow your brain.")
+  updatedAt   DateTime @updatedAt
 }
 
-model Client {
-  id        String    @id @default(cuid())
-  name      String
-  company   String?
-  email     String?
-  phone     String?
-  address   String?
-  notes     String?
-  invoices  Invoice[]
-  createdAt DateTime  @default(now())
+model Agent {
+  id           String         @id @default(cuid())
+  name         String         @unique
+  emoji        String         @default("🤖")
+  role         String         @default("")
+  instructions String         @default("")
+  model        String         @default("claude-opus-5-5")
+  effort       String         @default("medium")
+  isBuilder    Boolean        @default(false)
+  memories     Memory[]
+  chats        Conversation[]
+  connections  Connection[]   @relation("AgentConnections")
+  teammates    Agent[]        @relation("Teammates")
+  teammateOf   Agent[]        @relation("Teammates")
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 }
 
-model Invoice {
-  id            String        @id @default(cuid())
-  invoiceNumber String        @unique
-  clientId      String
-  client        Client        @relation(fields: [clientId], references: [id])
-  issueDate     DateTime
-  dueDate       DateTime
-  status        String        @default("draft")
-  subtotal      Float         @default(0)
-  taxRate       Float         @default(0)
-  taxAmount     Float         @default(0)
-  discount      Float         @default(0)
-  discountType  String        @default("flat")
-  discountValue Float         @default(0)
-  total         Float         @default(0)
-  notes         String?
-  template      String        @default("modern")
-  shareSlug     String        @unique
-  items         InvoiceItem[]
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+// A memory belongs to one agent. agentId = null means a shared "brain" memory
+// every agent can see.
+model Memory {
+  id        String   @id @default(cuid())
+  agentId   String?
+  agent     Agent?   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  content   String
+  kind      String   @default("fact") // fact | lesson | skill | preference
+  source    String   @default("user") // user | agent | reflection
+  createdAt DateTime @default(now())
 }
 
-model InvoiceItem {
-  id          String  @id @default(cuid())
-  invoiceId   String
-  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  description String
-  quantity    Float   @default(1)
-  unitPrice   Float   @default(0)
-  amount      Float   @default(0)
-  sortOrder   Int     @default(0)
+// Outside tools an agent can use.
+//  - mcp:     a remote MCP server (Claude connects to it directly)
+//  - webhook: any HTTP endpoint the agent can POST JSON to
+model Connection {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  type      String   @default("mcp")
+  url       String
+  token     String?
+  notes     String   @default("")
+  enabled   Boolean  @default(true)
+  agents    Agent[]  @relation("AgentConnections")
+  createdAt DateTime @default(now())
+}
+
+model Conversation {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  title     String   @default("New chat")
+  // Full Claude API message history (content blocks kept as-is, append-only).
+  messages  Json     @default("[]")
+  // System prompt + tools frozen when the chat starts, so the history stays valid.
+  snapshot  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

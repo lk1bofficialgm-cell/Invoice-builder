@@ -1,0 +1,302 @@
+import Anthropic from "@anthropic-ai/sdk";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { getSettings } from "@/lib/settings";
+import { githubConfigured } from "@/lib/github";
+import { supportsFallback } from "@/lib/models";
+import { toolsFor, toApiTools, runTool } from "./tools";
+
+type Msg = Anthropic.Beta.BetaMessageParam;
+
+export type Snapshot = {
+  model: string;
+  effort: string;
+  system: string;
+  tools: Anthropic.Beta.BetaToolUnion[];
+  mcpServers: Anthropic.Beta.BetaRequestMCPServerURLDefinition[];
+};
+
+export type AgentEvent =
+  | { type: "conversation"; id: string; title: string }
+  | { type: "text"; text: string }
+  | { type: "tool"; name: string }
+  | { type: "tool_done"; name: string; ok: boolean; preview: string }
+  | { type: "error"; message: string }
+  | { type: "done" };
+
+let _client: Anthropic | null = null;
+function client() {
+  if (!_client) _client = new Anthropic();
+  return _client;
+}
+
+function betasFor(model: string, withMcp: boolean) {
+  const b: Anthropic.Beta.AnthropicBeta[] = [];
+  if (withMcp) b.push("mcp-client-2025-11-20");
+  if (supportsFallback(model)) b.push("server-side-fallback-2026-07-01");
+  return b;
+}
+
+function slug(s: string) {
+  return s.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "server";
+}
+
+async function loadAgent(agentId: string) {
+  const agent = await prisma.agent.findUnique({
+    where: { id: agentId },
+    include: {
+      memories: { orderBy: { createdAt: "desc" }, take: 200 },
+      connections: { where: { enabled: true } },
+      teammates: true,
+    },
+  });
+  if (!agent) throw new Error("Agent not found");
+  return agent;
+}
+
+/** The agent's system prompt: who it is, how it learns, and what it remembers. */
+async function buildSystem(agent: Awaited<ReturnType<typeof loadAgent>>) {
+  const settings = await getSettings();
+  const shared = await prisma.memory.findMany({
+    where: { agentId: null },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+  const fmt = (m: { id: string; kind: string; content: string }) => `- [${m.id}] (${m.kind}) ${m.content}`;
+
+  const parts = [
+    `You are ${agent.name} ${agent.emoji}, an AI agent living inside "${settings.appName}", your owner's personal agent training camp.`,
+    agent.role ? `Your role: ${agent.role}` : "",
+    agent.instructions ? `## Your instructions\n${agent.instructions}` : "",
+    `## How you learn
+You have long-term memory that lasts between chats. When the owner teaches you something, corrects you, or tells you a preference, save it with the \`remember\` tool (kind "lesson" for corrections). Save facts that will matter later. Don't save small talk. Use \`recall\` to look things up and \`forget\` to remove memories that are wrong.`,
+    `## What you remember\n${agent.memories.length ? agent.memories.map(fmt).join("\n") : "(nothing yet — you are brand new)"}`,
+    shared.length ? `## Shared brain (every agent knows this)\n${shared.map(fmt).join("\n")}` : "",
+    agent.teammates.length
+      ? `## Your teammates (use \`ask_teammate\`)\n${agent.teammates.map((t) => `- ${t.emoji} ${t.name}: ${t.role || "no role set"}`).join("\n")}`
+      : "",
+    agent.connections.length
+      ? `## Your connections\n${agent.connections
+          .map((c) => `- ${c.name} (${c.type === "mcp" ? "MCP server — its tools are available to you" : "webhook — use `call_webhook`"})${c.notes ? `: ${c.notes}` : ""}`)
+          .join("\n")}`
+      : "",
+  ];
+
+  if (agent.isBuilder) {
+    parts.push(`## You are the Builder
+The owner talks to you to change the app itself. You can:
+- create and update agents, train them (add memories), add connections, and link agents together;
+- change the app's name, tagline and accent color;
+- ${githubConfigured() ? "read and edit the app's source code. Each `write_code_file` commits to GitHub and the app redeploys in a minute or two." : "NOT edit code yet: GitHub isn't connected. If asked to change code, tell the owner to set GITHUB_TOKEN and GITHUB_REPO in their environment variables."}
+
+The app is Next.js 14 (App Router) + TypeScript + Tailwind + Prisma (Postgres). Pages live in app/(app)/, shared UI in components/, agent logic in lib/brain/. Database schema changes (prisma/schema.prisma) also need \`npx prisma db push\` run by the owner — say so when you change it.
+
+When editing code: look at the relevant files first, make focused changes, always send complete files, and never write secrets into code. Briefly say what you changed and that it will be live after the redeploy.`);
+  }
+
+  parts.push(`Today is ${new Date().toDateString()}. Keep replies clear and short unless asked for detail.`);
+  return parts.filter(Boolean).join("\n\n");
+}
+
+async function buildSnapshot(agentId: string): Promise<Snapshot> {
+  const agent = await loadAgent(agentId);
+  const mcp = agent.connections.filter((c) => c.type === "mcp");
+  const mcpServers = mcp.map((c) => ({
+    type: "url" as const,
+    name: slug(c.name),
+    url: c.url,
+    ...(c.token ? { authorization_token: c.token } : {}),
+  }));
+  const custom = toApiTools(
+    toolsFor({
+      isBuilder: agent.isBuilder,
+      hasTeammates: agent.teammates.length > 0,
+      hasWebhooks: agent.connections.some((c) => c.type === "webhook"),
+    }),
+    true,
+  );
+  const webSearch: Anthropic.Beta.BetaToolUnion = agent.model.startsWith("claude-haiku")
+    ? { type: "web_search_20250305", name: "web_search", max_uses: 5 }
+    : { type: "web_search_20260209", name: "web_search", max_uses: 5 };
+
+  return {
+    model: agent.model,
+    effort: agent.effort,
+    system: await buildSystem(agent),
+    tools: [
+      ...custom,
+      webSearch,
+      ...mcpServers.map((s) => ({ type: "mcp_toolset" as const, mcp_server_name: s.name })),
+    ],
+    mcpServers,
+  };
+}
+
+const json = (v: unknown) => v as Prisma.InputJsonValue;
+
+/**
+ * Run one turn of a chat with an agent. Streams events as they happen and
+ * saves the conversation (append-only) after every step.
+ */
+export async function* runAgent(opts: {
+  agentId: string;
+  conversationId?: string | null;
+  userText: string;
+}): AsyncGenerator<AgentEvent> {
+  const agent = await prisma.agent.findUnique({ where: { id: opts.agentId } });
+  if (!agent) {
+    yield { type: "error", message: "Agent not found" };
+    return;
+  }
+
+  let convo = opts.conversationId
+    ? await prisma.conversation.findFirst({ where: { id: opts.conversationId, agentId: agent.id } })
+    : null;
+  if (!convo) {
+    convo = await prisma.conversation.create({
+      data: {
+        agentId: agent.id,
+        title: opts.userText.trim().slice(0, 60) || "New chat",
+        snapshot: json(await buildSnapshot(agent.id)),
+      },
+    });
+  }
+  yield { type: "conversation", id: convo.id, title: convo.title };
+
+  const snap = (convo.snapshot as unknown as Snapshot | null) ?? (await buildSnapshot(agent.id));
+  const messages = (convo.messages as unknown as Msg[]) ?? [];
+  const id = convo.id;
+  const save = () => prisma.conversation.update({ where: { id }, data: { messages: json(messages) } });
+
+  messages.push({ role: "user", content: opts.userText });
+  await save();
+
+  const ctx = { agentId: agent.id, agentName: agent.name };
+
+  for (let step = 0; step < 25; step++) {
+    let message: Anthropic.Beta.BetaMessage;
+    try {
+      const stream = client().beta.messages.stream({
+        model: snap.model,
+        max_tokens: 64000,
+        system: snap.system,
+        tools: snap.tools,
+        messages,
+        cache_control: { type: "ephemeral" },
+        output_config: { effort: snap.effort as "low" | "medium" | "high" | "xhigh" | "max" },
+        betas: betasFor(snap.model, snap.mcpServers.length > 0),
+        ...(snap.mcpServers.length ? { mcp_servers: snap.mcpServers } : {}),
+        ...(supportsFallback(snap.model) ? { fallbacks: "default" as const } : {}),
+      });
+
+      let startedText = false;
+      for await (const ev of stream) {
+        if (ev.type === "content_block_start") {
+          const b = ev.content_block;
+          if (b.type === "tool_use" || b.type === "server_tool_use" || b.type === "mcp_tool_use") {
+            yield { type: "tool", name: b.name };
+          } else if (b.type === "text" && (startedText || step > 0)) {
+            yield { type: "text", text: "\n\n" };
+          }
+        } else if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
+          startedText = true;
+          yield { type: "text", text: ev.delta.text };
+        }
+      }
+      message = await stream.finalMessage();
+    } catch (e) {
+      const msg =
+        e instanceof Anthropic.AuthenticationError
+          ? "Claude API key is missing or invalid. Set ANTHROPIC_API_KEY."
+          : e instanceof Anthropic.RateLimitError
+            ? "Rate limited by the Claude API — try again in a moment."
+            : e instanceof Error
+              ? e.message
+              : String(e);
+      yield { type: "error", message: msg };
+      return;
+    }
+
+    messages.push({ role: "assistant", content: message.content });
+
+    const toolUses = message.content.filter(
+      (b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use",
+    );
+
+    if (message.stop_reason === "pause_turn") {
+      await save();
+      continue;
+    }
+
+    // Every tool_use needs a matching tool_result, or the next request fails.
+    if (toolUses.length) {
+      const canRun = message.stop_reason === "tool_use";
+      const results = await Promise.all(
+        toolUses.map(async (t) => {
+          const r = canRun
+            ? await runTool(t.name, t.input, ctx)
+            : { ok: false, content: "Tool call was cut off and not run." };
+          return { t, r };
+        }),
+      );
+      for (const { t, r } of results) {
+        yield { type: "tool_done", name: t.name, ok: r.ok, preview: r.content.slice(0, 200) };
+      }
+      messages.push({
+        role: "user",
+        content: results.map(({ t, r }) => ({
+          type: "tool_result" as const,
+          tool_use_id: t.id,
+          content: r.content,
+          ...(r.ok ? {} : { is_error: true }),
+        })),
+      });
+      await save();
+      if (canRun) continue;
+    } else {
+      await save();
+    }
+
+    if (message.stop_reason === "refusal") {
+      yield { type: "error", message: "Claude declined to answer this one." };
+    } else if (message.stop_reason === "max_tokens") {
+      yield { type: "error", message: "Reply hit the length limit." };
+    }
+    break;
+  }
+
+  yield { type: "done" };
+}
+
+/** One-shot question to an agent (used by teammates). No tools, uses its memories. */
+export async function askAgentOnce(agentId: string, question: string) {
+  const agent = await loadAgent(agentId);
+  const res = await client().beta.messages.create({
+    model: agent.model,
+    max_tokens: 16000,
+    system: await buildSystem(agent),
+    messages: [{ role: "user", content: question }],
+    output_config: { effort: agent.effort as "low" | "medium" | "high" | "xhigh" | "max" },
+    betas: betasFor(agent.model, false),
+    ...(supportsFallback(agent.model) ? { fallbacks: "default" as const } : {}),
+  });
+  if (res.stop_reason === "refusal") return "(declined to answer)";
+  return res.content
+    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("\n")
+    .trim();
+}
+
+/** Run a full turn and return just the final text (used by the MCP endpoint). */
+export async function askAgent(agentId: string, text: string, conversationId?: string | null) {
+  let out = "";
+  let convoId = "";
+  const errors: string[] = [];
+  for await (const ev of runAgent({ agentId, conversationId, userText: text })) {
+    if (ev.type === "text") out += ev.text;
+    else if (ev.type === "conversation") convoId = ev.id;
+    else if (ev.type === "error") errors.push(ev.message);
+  }
+  return { text: out.trim(), conversationId: convoId, errors };
+}

@@ -1,0 +1,91 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { AgentForm } from "@/components/agent-form";
+import { MemoryList } from "@/components/memory-list";
+import { ConfirmButton } from "@/components/confirm-button";
+import { updateAgent, deleteAgent, setLinks } from "@/lib/actions";
+
+export default async function TrainAgentPage({ params }: { params: { id: string } }) {
+  const agent = await prisma.agent.findUnique({
+    where: { id: params.id },
+    include: { memories: { orderBy: { createdAt: "desc" } }, connections: true, teammates: true },
+  });
+  if (!agent) notFound();
+  const [connections, others] = await Promise.all([
+    prisma.connection.findMany({ orderBy: { name: "asc" } }),
+    prisma.agent.findMany({ where: { id: { not: agent.id } }, orderBy: { name: "asc" } }),
+  ]);
+  const hasConn = new Set(agent.connections.map((c) => c.id));
+  const hasMate = new Set(agent.teammates.map((t) => t.id));
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{agent.emoji} Train {agent.name}</h1>
+          <p className="text-sm text-zinc-400">Changes apply to new chats.</p>
+        </div>
+        <Link href={`/agents/${agent.id}/chat`} className="btn-primary">Open chat</Link>
+      </div>
+
+      <section className="card p-6">
+        <h2 className="mb-1 font-semibold">🧠 Memories ({agent.memories.length})</h2>
+        <p className="mb-4 text-sm text-zinc-400">
+          What {agent.name} knows. It also saves its own memories while chatting, and “Reflect” in a chat turns the chat into lessons.
+        </p>
+        <MemoryList agentId={agent.id} memories={agent.memories} />
+      </section>
+
+      <section className="card p-6">
+        <h2 className="mb-4 font-semibold">🔗 Connections & teammates</h2>
+        <form action={setLinks.bind(null, agent.id)} className="space-y-4">
+          <div>
+            <div className="label">Connections it can use</div>
+            {connections.length === 0 ? (
+              <p className="text-sm text-zinc-500">
+                None yet. <Link href="/connections" className="accent-text underline">Add a connection</Link>.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {connections.map((c) => (
+                  <label key={c.id} className="pill cursor-pointer">
+                    <input type="checkbox" name="connections" value={c.id} defaultChecked={hasConn.has(c.id)} />
+                    {c.type === "mcp" ? "🔌" : "🪝"} {c.name}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+          <div>
+            <div className="label">Teammates it can ask for help</div>
+            {others.length === 0 ? (
+              <p className="text-sm text-zinc-500">Create another agent first.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {others.map((o) => (
+                  <label key={o.id} className="pill cursor-pointer">
+                    <input type="checkbox" name="teammates" value={o.id} defaultChecked={hasMate.has(o.id)} />
+                    {o.emoji} {o.name}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+          <button className="btn-secondary">Save links</button>
+        </form>
+      </section>
+
+      <section className="card p-6">
+        <h2 className="mb-4 font-semibold">⚙️ Settings</h2>
+        <AgentForm action={updateAgent.bind(null, agent.id)} values={agent} submitLabel="Save settings" />
+      </section>
+
+      {!agent.isBuilder && (
+        <ConfirmButton action={deleteAgent.bind(null, agent.id)} message={`Delete ${agent.name} and all its memories and chats?`}>
+          Delete agent
+        </ConfirmButton>
+      )}
+    </div>
+  );
+}
