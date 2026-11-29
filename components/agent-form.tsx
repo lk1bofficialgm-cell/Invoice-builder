@@ -42,7 +42,7 @@ export function AgentForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="model">Claude model</label>
-          <select id="model" name="model" className="input" defaultValue={values.model ?? "claude-opus-5-5"}>
+          <select id="model" name="model" className="input" defaultValue={values.model ?? "claude-haiku-5-5"}>
             {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
         </div>

@@ -6,17 +6,24 @@ import { getBuilder } from "@/lib/brain/builder";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [settings, builder, agents] = await Promise.all([
+  const [settings, builder, agents, pending] = await Promise.all([
     getSettings(),
     getBuilder(),
     prisma.agent.findMany({ where: { isBuilder: false }, orderBy: { createdAt: "asc" } }),
+    prisma.review.count({ where: { status: "pending" } }),
   ]);
 
   const nav = (
     <nav className="flex flex-col gap-1 text-sm">
-      <Link href="/" className="rounded-lg px-3 py-2 hover:bg-zinc-800">🏠 Home</Link>
-      <Link href={`/agents/${builder.id}/chat`} className="rounded-lg px-3 py-2 hover:bg-zinc-800">🛠️ Builder chat</Link>
+      <Link href="/" className="rounded-lg px-3 py-2 hover:bg-zinc-800">🛰️ Command Base</Link>
+      <Link href="/reviews" className="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-zinc-800">
+        <span>🛎️ Review Bay</span>
+        {pending > 0 && <span className="rounded-full bg-orange-500 px-2 text-xs font-bold text-black">{pending}</span>}
+      </Link>
+      <Link href="/projects" className="rounded-lg px-3 py-2 hover:bg-zinc-800">📁 Projects</Link>
+      <Link href="/skills" className="rounded-lg px-3 py-2 hover:bg-zinc-800">🧩 Skills</Link>
       <Link href="/brain" className="rounded-lg px-3 py-2 hover:bg-zinc-800">🧠 Shared brain</Link>
+      <Link href={`/agents/${builder.id}/chat`} className="rounded-lg px-3 py-2 hover:bg-zinc-800">🛠️ Builder chat</Link>
       <Link href="/connections" className="rounded-lg px-3 py-2 hover:bg-zinc-800">🔌 Connections</Link>
       <Link href="/settings" className="rounded-lg px-3 py-2 hover:bg-zinc-800">⚙️ Settings & Claude Code</Link>
       <div className="mt-4 px-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Agents</div>

@@ -9,7 +9,7 @@ import { updateAgent, deleteAgent, setLinks } from "@/lib/actions";
 export default async function TrainAgentPage({ params }: { params: { id: string } }) {
   const agent = await prisma.agent.findUnique({
     where: { id: params.id },
-    include: { memories: { orderBy: { createdAt: "desc" } }, connections: true, teammates: true },
+    include: { memories: { orderBy: { createdAt: "desc" } }, connections: true, teammates: true, skills: { orderBy: { name: "asc" } } },
   });
   if (!agent) notFound();
   const [connections, others] = await Promise.all([
@@ -35,6 +35,21 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
           What {agent.name} knows. It also saves its own memories while chatting, and “Reflect” in a chat turns the chat into lessons.
         </p>
         <MemoryList agentId={agent.id} memories={agent.memories} />
+      </section>
+
+      <section className="card p-6">
+        <h2 className="mb-1 font-semibold">🧩 Skills it wrote ({agent.skills.length})</h2>
+        {agent.skills.length === 0 ? (
+          <p className="text-sm text-zinc-500">None yet. When {agent.name} learns a repeatable process, it writes a skill for you to approve.</p>
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {agent.skills.map((k) => (
+              <Link key={k.id} href={`/skills/${k.id}`} className="pill hover:border-[var(--accent)]">
+                {k.status === "approved" ? "✅" : "📝"} /{k.name}
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="card p-6">

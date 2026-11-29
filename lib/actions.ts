@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { prisma } from "./prisma";
 import { requireAuth } from "./auth";
 import { MEMORY_KINDS, MODELS, EFFORTS } from "./models";
+import { saveFile, guessMime, isTextMime } from "./files";
+import { decideReview } from "./brain/reviews";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const pick = <T extends readonly string[]>(v: string, allowed: T, fallback: T[number]) =>
@@ -16,7 +18,7 @@ function agentData(f: FormData) {
     emoji: str(f, "emoji") || "🤖",
     role: str(f, "role"),
     instructions: str(f, "instructions"),
-    model: pick(str(f, "model"), MODELS.map((m) => m.id), "claude-opus-5-5"),
+    model: pick(str(f, "model"), MODELS.map((m) => m.id), "claude-haiku-5-5"),
     effort: pick(str(f, "effort"), EFFORTS, "medium"),
   };
 }
@@ -136,4 +138,67 @@ export async function updateSettings(f: FormData) {
     },
   });
   revalidatePath("/", "layout");
+}
+
+// ---------- Projects, files, reviews ----------
+
+export async function createProject(f: FormData) {
+  await requireAuth();
+  const p = await prisma.project.create({ data: { name: str(f, "name"), description: str(f, "description") } });
+  redirect(`/projects/${p.id}`);
+}
+
+export async function uploadFiles(projectId: string, f: FormData) {
+  await requireAuth();
+  const folder = str(f, "folder");
+  for (const item of f.getAll("files")) {
+    if (!(item instanceof File) || !item.size) continue;
+    const path = folder ? `${folder}/${item.name}` : item.name;
+    const mime = item.type || guessMime(item.name);
+    const buf = Buffer.from(await item.arrayBuffer());
+    await saveFile(isTextMime(mime) ? { projectId, path, mime, text: buf.toString("utf8") } : { projectId, path, mime, data: buf });
+  }
+  revalidatePath(`/projects/${projectId}`);
+}
+
+export async function deleteFile(id: string, projectId: string) {
+  await requireAuth();
+  await prisma.projectFile.delete({ where: { id } });
+  revalidatePath(`/projects/${projectId}`);
+}
+
+export async function deleteProject(id: string) {
+  await requireAuth();
+  await prisma.project.delete({ where: { id } });
+  redirect("/projects");
+}
+
+export async function decide(id: string, approve: boolean, f: FormData) {
+  await requireAuth();
+  await decideReview(id, approve, str(f, "feedback"));
+  revalidatePath("/", "layout");
+}
+
+// ---------- Skills ----------
+
+export async function updateSkill(id: string, f: FormData) {
+  await requireAuth();
+  await prisma.skill.update({
+    where: { id },
+    data: { description: str(f, "description"), instructions: String(f.get("instructions") ?? ""), version: { increment: 1 } },
+  });
+  revalidatePath(`/skills/${id}`);
+}
+
+export async function setSkillStatus(id: string, status: "draft" | "approved") {
+  await requireAuth();
+  await prisma.skill.update({ where: { id }, data: { status } });
+  revalidatePath("/skills");
+  revalidatePath(`/skills/${id}`);
+}
+
+export async function deleteSkill(id: string) {
+  await requireAuth();
+  await prisma.skill.delete({ where: { id } });
+  redirect("/skills");
 }

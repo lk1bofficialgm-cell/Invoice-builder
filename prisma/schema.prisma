@@ -22,10 +22,18 @@ model Agent {
   emoji        String         @default("🤖")
   role         String         @default("")
   instructions String         @default("")
-  model        String         @default("claude-opus-5-5")
+  model        String         @default("claude-haiku-5-5")
   effort       String         @default("medium")
   isBuilder    Boolean        @default(false)
+  // What the agent is doing right now (shown in the command base)
+  status       String         @default("idle")
+  statusDetail String         @default("")
+  statusAt     DateTime       @default(now())
   memories     Memory[]
+  activities   Activity[]
+  files        ProjectFile[]
+  reviews      Review[]
+  skills       Skill[]
   chats        Conversation[]
   connections  Connection[]   @relation("AgentConnections")
   teammates    Agent[]        @relation("Teammates")
@@ -72,4 +80,80 @@ model Conversation {
   snapshot  Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// Live log of what agents are doing.
+model Activity {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  status    String
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([agentId, createdAt])
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  name        String        @unique
+  description String        @default("")
+  files       ProjectFile[]
+  reviews     Review[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+// Files live in the database: zero setup. Text goes in `text`, everything else in `data`.
+model ProjectFile {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  path      String
+  mime      String   @default("text/plain")
+  text      String?
+  data      Bytes?
+  size      Int      @default(0)
+  version   Int      @default(1)
+  agentId   String?
+  agent     Agent?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([projectId, path])
+}
+
+// Work an agent hands in for the owner to approve or send back.
+model Review {
+  id         String    @id @default(cuid())
+  agentId    String
+  agent      Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  projectId  String?
+  project    Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  skillId    String?
+  skill      Skill?    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  title      String
+  summary    String    @default("")
+  filePaths  String[]
+  status     String    @default("pending") // pending | approved | rejected
+  feedback   String    @default("")
+  createdAt  DateTime  @default(now())
+  decidedAt  DateTime?
+}
+
+// A Claude skill (SKILL.md) an agent wrote from what it learned.
+// draft -> (owner approves in Review Bay) -> approved -> installed into Claude.
+model Skill {
+  id           String   @id @default(cuid())
+  name         String   @unique // kebab-case, becomes the folder name
+  description  String   // when Claude should use it
+  instructions String   // the SKILL.md body
+  extraFiles   Json     @default("{}") // optional extra files: { "path": "text" }
+  status       String   @default("draft") // draft | approved
+  version      Int      @default(1)
+  agentId      String?
+  agent        Agent?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  reviews      Review[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }

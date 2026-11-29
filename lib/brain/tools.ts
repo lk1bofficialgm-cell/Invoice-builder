@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { MEMORY_KINDS, MODELS, EFFORTS } from "@/lib/models";
 import * as github from "@/lib/github";
 import { askAgentOnce } from "./run";
+import { proposeSkill } from "@/lib/skills";
 
 export type ToolContext = { agentId: string; agentName: string };
 
@@ -79,6 +80,19 @@ const memoryTools: ToolDef[] = [
       });
       if (!rows.length) return "No matching memories.";
       return rows.map((m) => `[${m.id}] (${m.kind}${m.agentId ? "" : ", shared"}) ${m.content}`).join("\n");
+    },
+  ),
+  tool(
+    "create_skill",
+    "Turn a repeatable way of doing something into a Claude skill (SKILL.md). Use it when you work out a reliable process or the owner teaches you one. The owner approves it in the Review Bay, then it can be installed into Claude.",
+    z.object({
+      name: z.string().describe("Short kebab-case name"),
+      description: z.string().describe("What it does, then 'Use when…'"),
+      instructions: z.string().describe("Markdown steps, rules, and examples any Claude can follow"),
+    }),
+    async (input, ctx) => {
+      const { skill } = await proposeSkill({ agentId: ctx.agentId, ...input });
+      return `Skill "${skill.name}" v${skill.version} sent to the Review Bay for approval.`;
     },
   ),
   tool(

@@ -5,6 +5,24 @@ import { getSettings } from "@/lib/settings";
 import { githubConfigured } from "@/lib/github";
 import { supportsFallback } from "@/lib/models";
 import { toolsFor, toApiTools, runTool } from "./tools";
+import { setStatus } from "./presence";
+
+export function apiConfigured() {
+  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+}
+
+const TOOL_STATUS: Record<string, string> = {
+  web_search: "browsing",
+  recall: "researching",
+  remember: "thinking",
+  ask_teammate: "writing",
+  read_code_file: "coding",
+  write_code_file: "coding",
+  list_code_files: "coding",
+  create_agent: "designing",
+  update_agent: "designing",
+  update_app_settings: "designing",
+};
 
 type Msg = Anthropic.Beta.BetaMessageParam;
 
@@ -48,6 +66,7 @@ async function loadAgent(agentId: string) {
       memories: { orderBy: { createdAt: "desc" }, take: 200 },
       connections: { where: { enabled: true } },
       teammates: true,
+      skills: { where: { status: "approved" }, orderBy: { name: "asc" } },
     },
   });
   if (!agent) throw new Error("Agent not found");
@@ -55,6 +74,10 @@ async function loadAgent(agentId: string) {
 }
 
 /** The agent's system prompt: who it is, how it learns, and what it remembers. */
+export async function agentBrief(agentId: string) {
+  return buildSystem(await loadAgent(agentId));
+}
+
 async function buildSystem(agent: Awaited<ReturnType<typeof loadAgent>>) {
   const settings = await getSettings();
   const shared = await prisma.memory.findMany({
@@ -69,8 +92,11 @@ async function buildSystem(agent: Awaited<ReturnType<typeof loadAgent>>) {
     agent.role ? `Your role: ${agent.role}` : "",
     agent.instructions ? `## Your instructions\n${agent.instructions}` : "",
     `## How you learn
-You have long-term memory that lasts between chats. When the owner teaches you something, corrects you, or tells you a preference, save it with the \`remember\` tool (kind "lesson" for corrections). Save facts that will matter later. Don't save small talk. Use \`recall\` to look things up and \`forget\` to remove memories that are wrong.`,
+You have long-term memory that lasts between chats. When the owner teaches you something, corrects you, or tells you a preference, save it with the \`remember\` tool (kind "lesson" for corrections). Save facts that will matter later. Don't save small talk. Use \`recall\` to look things up and \`forget\` to remove memories that are wrong. When you work out a repeatable process, capture it as a skill with \`create_skill\`.`,
     `## What you remember\n${agent.memories.length ? agent.memories.map(fmt).join("\n") : "(nothing yet — you are brand new)"}`,
+    agent.skills.length
+      ? `## Skills you've written (installed in Claude as /<name>)\n${agent.skills.map((k) => `- ${k.name}: ${k.description}`).join("\n")}`
+      : "",
     shared.length ? `## Shared brain (every agent knows this)\n${shared.map(fmt).join("\n")}` : "",
     agent.teammates.length
       ? `## Your teammates (use \`ask_teammate\`)\n${agent.teammates.map((t) => `- ${t.emoji} ${t.name}: ${t.role || "no role set"}`).join("\n")}`
@@ -148,6 +174,15 @@ export async function* runAgent(opts: {
     yield { type: "error", message: "Agent not found" };
     return;
   }
+  if (!apiConfigured()) {
+    yield {
+      type: "error",
+      message:
+        "In-app chat needs a Claude API key (ANTHROPIC_API_KEY). Until then, work with this agent from Claude Code — see Settings → Connect Claude Code.",
+    };
+    yield { type: "done" };
+    return;
+  }
 
   let convo = opts.conversationId
     ? await prisma.conversation.findFirst({ where: { id: opts.conversationId, agentId: agent.id } })
@@ -172,7 +207,9 @@ export async function* runAgent(opts: {
   await save();
 
   const ctx = { agentId: agent.id, agentName: agent.name };
+  await setStatus(agent.id, "thinking", `Chatting: ${opts.userText.slice(0, 120)}`);
 
+  try {
   for (let step = 0; step < 25; step++) {
     let message: Anthropic.Beta.BetaMessage;
     try {
@@ -195,6 +232,7 @@ export async function* runAgent(opts: {
           const b = ev.content_block;
           if (b.type === "tool_use" || b.type === "server_tool_use" || b.type === "mcp_tool_use") {
             yield { type: "tool", name: b.name };
+            await setStatus(agent.id, TOOL_STATUS[b.name] ?? "thinking", `Using ${b.name}`);
           } else if (b.type === "text" && (startedText || step > 0)) {
             yield { type: "text", text: "\n\n" };
           }
@@ -263,6 +301,9 @@ export async function* runAgent(opts: {
       yield { type: "error", message: "Reply hit the length limit." };
     }
     break;
+  }
+  } finally {
+    await setStatus(agent.id, "idle", "Finished chatting").catch(() => {});
   }
 
   yield { type: "done" };

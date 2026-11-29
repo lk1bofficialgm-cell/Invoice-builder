@@ -44,3 +44,52 @@
     color: var(--accent);
   }
 }
+
+/* ---------- Command base ---------- */
+.base-floor {
+  background-color: #05060d;
+  background-image:
+    radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
+    linear-gradient(color-mix(in srgb, var(--accent) 14%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, transparent) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+}
+.base-scan::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--accent) 10%, transparent) 50%, transparent 100%);
+  background-size: 100% 12%;
+  background-repeat: no-repeat;
+  animation: scan 6s linear infinite;
+}
+@keyframes scan {
+  from { background-position: 0 -15%; }
+  to { background-position: 0 115%; }
+}
+@keyframes bob {
+  0%, 100% { transform: translate(-50%, -50%) translateY(0); }
+  50% { transform: translate(-50%, -50%) translateY(-4px); }
+}
+@keyframes ring {
+  0% { transform: scale(0.9); opacity: 0.9; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes blink { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+.agent-bot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  transition: left 1.6s cubic-bezier(0.4, 0, 0.2, 1), top 1.6s cubic-bezier(0.4, 0, 0.2, 1);
+  animation: bob 3s ease-in-out infinite;
+}
+.agent-ring { animation: ring 1.8s ease-out infinite; }
+.agent-orbit { animation: spin 2.4s linear infinite; }
+.dot-blink span { animation: blink 1.2s infinite; }
+.dot-blink span:nth-child(2) { animation-delay: 0.2s; }
+.dot-blink span:nth-child(3) { animation-delay: 0.4s; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-bot, .agent-ring, .agent-orbit, .dot-blink span, .base-scan::after { animation: none; }
+  .agent-bot { transition: none; }
+}
