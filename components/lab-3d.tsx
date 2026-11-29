@@ -511,16 +511,20 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
         const i = g.findIndex((x) => x.id === a.id);
         const s = LAB[st];
         const [sx, sz] = STAND[st];
-        // spread side by side, along the station's front
-        const spread = (i - (g.length - 1) / 2) * 1.5;
-        const sideways = Math.abs(sx) > 0 ? [0, spread] : [spread, 0];
+        // spread side by side along the station's front; crowds stagger into two rows
+        const spread = (i - (g.length - 1) / 2) * 1.6;
+        const back = g.length > 3 && i % 2 ? 1.3 : 0;
+        const away = Math.sign(sx || sz) * back; // step back from the machine
+        const sideways = Math.abs(sx) > 0 ? [away, spread] : [spread, away];
         b.target.set(s.x + sx + sideways[0], 0, s.z + sz + sideways[1]);
         b.face = s.face;
         b.status = st;
         b.labelEl.textContent = `${a.emoji} ${a.name}`;
         b.bubbleEl.textContent = a.detail || station(st).verb;
         b.bubbleEl.style.borderColor = station(st).color;
-        b.bubbleEl.style.display = st === "idle" ? "none" : "block";
+        // bubbles only when there's room (or for the robot you tapped)
+        const roomy = g.length <= 2 || sel === a.id;
+        b.bubbleEl.style.display = st !== "idle" && roomy ? "block" : "none";
         b.ring.visible = sel === a.id;
       }
       for (const [id, b] of bots) if (!seen.has(id)) { scene.remove(b.group); bots.delete(id); }
