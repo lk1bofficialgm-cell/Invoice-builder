@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { STATIONS, station, type Status } from "@/lib/brain/stations";
 import type { World } from "@/lib/brain/world";
@@ -22,10 +23,27 @@ function offset(i: number, n: number) {
   return { dx: (col - (inRow - 1) / 2) * 9, dy: row * 9 };
 }
 
+// The 3D lab only runs in the browser.
+const Lab3D = dynamic(() => import("./lab-3d"), {
+  ssr: false,
+  loading: () => <div className="absolute inset-0 flex items-center justify-center text-sm text-zinc-500">Powering up the lab…</div>,
+});
+
 export function CommandBase({ initial }: { initial: World }) {
   const [world, setWorld] = useState(initial);
   const [selected, setSelected] = useState<string | null>(null);
   const [, tick] = useState(0);
+  const [view, setView] = useState<"3d" | "2d">("3d");
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("brain-view") === "2d") setView("2d");
+    } catch {}
+  }, []);
+  function pickView(v: "3d" | "2d") {
+    setView(v);
+    try { localStorage.setItem("brain-view", v); } catch {}
+  }
 
   useEffect(() => {
     let alive = true;
@@ -67,6 +85,21 @@ export function CommandBase({ initial }: { initial: World }) {
             🛎️ {world.pendingReviews} {world.pendingReviews === 1 ? "thing is" : "things are"} waiting for your review →
           </Link>
         )}
+        <div className="flex justify-end">
+          <div className="inline-flex rounded-lg border border-zinc-800 p-0.5 text-xs">
+            {(["3d", "2d"] as const).map((v) => (
+              <button key={v} type="button" onClick={() => pickView(v)}
+                className={`rounded-md px-3 py-1 font-semibold ${view === v ? "bg-[var(--accent)] text-white" : "text-zinc-400 hover:text-zinc-200"}`}>
+                {v === "3d" ? "3D lab" : "2D map"}
+              </button>
+            ))}
+          </div>
+        </div>
+        {view === "3d" ? (
+          <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-zinc-800 bg-[#05060c] shadow-[0_0_60px_-20px_var(--accent)] sm:aspect-[16/10]">
+            <Lab3D agents={world.agents} selected={selected} onSelect={setSelected} onFail={() => pickView("2d")} />
+          </div>
+        ) : (
         <div className="base-floor base-scan relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-zinc-800 shadow-[0_0_60px_-20px_var(--accent)]">
           {/* stations */}
           {(Object.keys(STATIONS) as Status[]).map((key) => {
@@ -142,7 +175,8 @@ export function CommandBase({ initial }: { initial: World }) {
             </div>
           )}
         </div>
-        <p className="text-xs text-zinc-500">Live · updates every few seconds · tap an agent to follow it</p>
+        )}
+        <p className="text-xs text-zinc-500">Live · updates every few seconds · {view === "3d" ? "drag to look around, pinch or scroll to zoom, tap a robot to follow it" : "tap an agent to follow it"}</p>
       </div>
 
       {/* side panel */}
