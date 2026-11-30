@@ -5,6 +5,7 @@ import { MEMORY_KINDS, MODELS, EFFORTS } from "@/lib/models";
 import * as github from "@/lib/github";
 import { askAgentOnce } from "./run";
 import { proposeSkill } from "@/lib/skills";
+import * as gameGh from "@/lib/github-game";
 
 export type ToolContext = { agentId: string; agentName: string };
 
@@ -314,10 +315,62 @@ const builderTools: ToolDef[] = [
   ),
 ];
 
+
+// ---------- Crew tools: the Council and the game's bug list (every agent) ----------
+
+async function latestCouncil() {
+  return prisma.council.findFirst({ where: { status: "open" }, orderBy: { createdAt: "desc" } });
+}
+
+const crewTools: ToolDef[] = [
+  tool(
+    "council_read",
+    "Read the open Council session: what your teammates said, found and proposed. Read it before you post.",
+    z.object({}),
+    async () => {
+      const c = await prisma.council.findFirst({ where: { status: "open" }, orderBy: { createdAt: "desc" }, include: { posts: { include: { agent: true }, orderBy: { createdAt: "desc" }, take: 30 } } });
+      if (!c) return "No open Council session.";
+      const posts = [...c.posts].reverse().map((p) => `- ${p.agent?.name ?? "?"} [${p.kind}]: ${p.text}`);
+      return `Council: ${c.topic}\n${posts.join("\n") || "(no posts yet — be the first)"}`;
+    },
+  ),
+  tool(
+    "council_post",
+    "Say something in the open Council session for the whole crew. kind: say (talk, reply, argue), finding, bug, idea, vote. Keep it to 1-3 sentences and name the teammate you reply to.",
+    z.object({
+      kind: z.enum(["say", "finding", "bug", "idea", "vote"]),
+      text: z.string().describe("What you say (1-3 sentences)"),
+    }),
+    async (input, ctx) => {
+      const c = await latestCouncil();
+      if (!c) return "No open Council session.";
+      await prisma.councilPost.create({ data: { councilId: c.id, agentId: ctx.agentId, kind: input.kind, text: input.text.slice(0, 1500), link: "" } });
+      await prisma.council.update({ where: { id: c.id }, data: { updatedAt: new Date() } });
+      return "Posted to the Council.";
+    },
+  ),
+  tool(
+    "game_bugs",
+    "List the open bug reports and ideas for the Embervale game (GitHub issues). Read-only.",
+    z.object({}),
+    async () => {
+      if (!gameGh.gameGithubConfigured()) return "The game's GitHub isn't connected.";
+      const list = await gameGh.listIssues("open");
+      return list.filter((i) => !i.pr).map((i) => `#${i.number} ${i.title}`).join("\n") || "No open issues.";
+    },
+  ),
+  tool(
+    "game_file",
+    "Read a file (or list a folder) of the Embervale game code, e.g. src or src/main.ts. Read-only. Big files are cut to the first 12,000 characters.",
+    z.object({ path: z.string() }),
+    async (input) => (await gameGh.readGameFile(input.path)).slice(0, 12000),
+  ),
+];
+
 // ---------- Assembly ----------
 
 export function toolsFor(opts: { isBuilder: boolean; hasTeammates: boolean; hasWebhooks: boolean }) {
-  const list = [...memoryTools];
+  const list = [...memoryTools, ...crewTools];
   if (opts.hasTeammates) list.push(teammateTool);
   if (opts.hasWebhooks) list.push(webhookTool);
   if (opts.isBuilder) list.push(...builderTools);
@@ -325,7 +378,7 @@ export function toolsFor(opts: { isBuilder: boolean; hasTeammates: boolean; hasW
 }
 
 const ALL_TOOLS = new Map(
-  [...memoryTools, teammateTool, webhookTool, ...builderTools].map((t) => [t.name, t]),
+  [...memoryTools, ...crewTools, teammateTool, webhookTool, ...builderTools].map((t) => [t.name, t]),
 );
 
 export function toApiTools(list: ToolDef[], streaming: boolean): Anthropic.Beta.BetaTool[] {

@@ -174,6 +174,8 @@ export async function* runAgent(opts: {
   agentId: string;
   conversationId?: string | null;
   userText: string;
+  /** Autopilot: run on a cheaper model/effort, with fewer web searches, and stop at a deadline. */
+  override?: { model?: string; effort?: string; searches?: number; deadline?: number };
 }): AsyncGenerator<AgentEvent> {
   const agent = await prisma.agent.findUnique({ where: { id: opts.agentId } });
   if (!agent) {
@@ -204,7 +206,20 @@ export async function* runAgent(opts: {
   }
   yield { type: "conversation", id: convo.id, title: convo.title };
 
-  const snap = (convo.snapshot as unknown as Snapshot | null) ?? (await buildSnapshot(agent.id));
+  const base = (convo.snapshot as unknown as Snapshot | null) ?? (await buildSnapshot(agent.id));
+  const o = opts.override;
+  const snap: Snapshot = !o ? base : {
+    ...base,
+    model: o.model ?? base.model,
+    effort: o.effort ?? base.effort,
+    tools: base.tools.map((t) => {
+      if ((t as { name?: string }).name !== "web_search") return t;
+      const haiku = (o.model ?? base.model).startsWith("claude-haiku");
+      return haiku
+        ? { type: "web_search_20250305" as const, name: "web_search" as const, max_uses: o.searches ?? 5 }
+        : { type: "web_search_20260209" as const, name: "web_search" as const, max_uses: o.searches ?? 5 };
+    }),
+  };
   const messages = (convo.messages as unknown as Msg[]) ?? [];
   const id = convo.id;
   const save = () => prisma.conversation.update({ where: { id }, data: { messages: json(messages) } });
@@ -217,11 +232,12 @@ export async function* runAgent(opts: {
 
   try {
   for (let step = 0; step < 25; step++) {
+    if (opts.override?.deadline && Date.now() > opts.override.deadline) break;
     let message: Anthropic.Beta.BetaMessage;
     try {
       const stream = client().beta.messages.stream({
         model: snap.model,
-        max_tokens: 64000,
+        max_tokens: o ? 8000 : 64000,
         system: snap.system,
         tools: snap.tools,
         messages,

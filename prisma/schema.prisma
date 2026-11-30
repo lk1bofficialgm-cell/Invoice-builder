@@ -363,3 +363,14 @@ model RateLimit {
   count   Int      @default(0)
   resetAt DateTime
 }
+
+// A timed session where the crew works and learns on their own (no human in the loop).
+model AutopilotRun {
+  id        String   @id @default(cuid())
+  councilId String
+  startedAt DateTime @default(now())
+  endsAt    DateTime
+  status    String   @default("running") // running | done
+  turns     Int      @default(0)
+  log       Json     @default("[]")
+}

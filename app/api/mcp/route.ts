@@ -16,6 +16,8 @@ import { submitReview } from "@/lib/brain/reviews";
 import { getLearning, repairLearning } from "@/lib/brain/learning";
 import { botAccount, onlineOverview } from "@/lib/game";
 import * as ghg from "@/lib/github-game";
+import { waitUntil } from "@vercel/functions";
+import { startAutopilot, runAutopilot, autopilotView } from "@/lib/brain/autopilot";
 import { think, logMoney, toCents, money, bankFor, businessByName, businessStats, stationReport, treasury } from "@/lib/brain/ops";
 import { STATUSES, station } from "@/lib/brain/stations";
 import { MEMORY_KINDS, MODELS, EFFORTS } from "@/lib/models";
@@ -39,6 +41,7 @@ const OPS_TOOLS = [
   // --- GitHub (the game repo) ---
   { name: "github_status", description: "The game's GitHub repo: is the live site (GitHub Pages) on, last site build, recent commits, open issues and PRs.", inputSchema: obj({ enable_pages: { type: "boolean", description: "Turn GitHub Pages on from the gh-pages branch if it's off" } }) },
   { name: "github_issue", description: "File a bug, defect or idea as a GitHub issue on the game repo. Be specific: what you did, what happened, what should happen.", inputSchema: obj({ agent: s("Agent filing it"), title: s("Short title"), body: s("Details in Markdown: steps, expected, actual, where"), labels: s("Comma-separated, e.g. bug,balance,ui,idea,secret") }, ["agent", "title", "body"]) },
+  { name: "crew_autopilot", description: "Start the crew working and learning on their own for a few minutes (start=true), or see how the session is going. Costs a little Claude API credit (Haiku).", inputSchema: obj({ start: { type: "boolean" }, minutes: { type: "number", description: "1-4, default 3" } }) },
   { name: "github_patrol", description: "Set up or start the crew's daily patrol on GitHub Actions (bots play-test the game, report to the Council, file new bugs). setup=true stores Brain's key as a repo secret; run=true starts a patrol now.", inputSchema: obj({ setup: { type: "boolean" }, run: { type: "boolean" } }) },
   { name: "game_cleanup", description: "Delete test data from Embervale online: a (non-bot) player account by name and/or a party by code.", inputSchema: obj({ player: s("Player name to delete"), party: s("Party code to delete") }) },
   { name: "github_issues", description: "List issues and PRs on the game repo.", inputSchema: obj({ state: s("open, closed or all", { enum: ["open", "closed", "all"] }) }) },
@@ -741,6 +744,21 @@ async function callTool(name: string, a: Args): Promise<string> {
         },
       });
       return `Saved connector "${c.name}" in the app. Give it to agents on their Train page.`;
+    }
+    case "crew_autopilot": {
+      if (a.start === true) {
+        const run = await startAutopilot(Number(a.minutes) || 3);
+        waitUntil(runAutopilot(run.id));
+        return `Autopilot started. Ends at ${run.endsAt.toISOString()}. Watch: /autopilot`;
+      }
+      const v = await autopilotView();
+      if (!v.run) return "No autopilot session yet.";
+      return [
+        `Run ${v.run.status}, turns ${v.run.turns}, ends ${v.run.endsAt}`,
+        ...(v.run.log.length ? ["Problems:", ...v.run.log] : []),
+        "Council:", ...v.posts.map((p) => `- ${p.name} [${p.kind}]: ${p.text}`),
+        "Learned:", ...v.learned.map((m) => `- ${m.name} (${m.kind}): ${m.text}`),
+      ].join("\n");
     }
     case "run_agent_on_api": {
       if (!apiConfigured()) return "The app has no Claude API key yet, so agents can't run on their own. Do the work yourself with become_agent instead.";
