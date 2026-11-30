@@ -47,6 +47,7 @@ model Agent {
   plans           Plan[]
   bank            BankTxn[]
   thoughts        Thought[]
+  gamePlayer      GamePlayer?
   businesses      Business[]     @relation("BusinessCrew")
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -276,4 +277,58 @@ model Thought {
   createdAt DateTime @default(now())
 
   @@index([agentId, createdAt])
+}
+
+// ---------- Embervale online ----------
+
+// A player account for the online game (people and bot agents).
+model GamePlayer {
+  id        String        @id @default(cuid())
+  name      String        @unique
+  nameKey   String        @unique // lowercase, for lookups
+  passHash  String        @default("") // scrypt; empty for bot accounts
+  isBot     Boolean       @default(false)
+  agentId   String?       @unique
+  agent     Agent?        @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  save      Json?
+  level     Int           @default(1)
+  // live presence
+  zone      String        @default("")
+  x         Float         @default(0)
+  z         Float         @default(0)
+  face      Float         @default(0)
+  hp        Int           @default(100)
+  maxHp     Int           @default(100)
+  anim      String        @default("idle")
+  tier      Int           @default(0)
+  seenAt    DateTime      @default(now())
+  partyId   String?
+  party     GameParty?    @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  sessions  GameSession[]
+  createdAt DateTime      @default(now())
+
+  @@index([zone, seenAt])
+}
+
+model GameSession {
+  id        String     @id @default(cuid())
+  tokenHash String     @unique
+  playerId  String
+  player    GamePlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+}
+
+// A party: friends (or bots) who share the dungeon boss.
+model GameParty {
+  id         String       @id @default(cuid())
+  code       String       @unique
+  leaderId   String
+  dungeon    String       @default("crypt")
+  bossMax    Int          @default(0)
+  bossDamage Int          @default(0)
+  status     String       @default("open") // open | fighting | won
+  wonAt      DateTime?
+  log        Json         @default("[]")
+  members    GamePlayer[]
+  createdAt  DateTime     @default(now())
 }

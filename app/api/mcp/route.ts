@@ -14,6 +14,7 @@ import { askAgent, agentBrief, apiConfigured } from "@/lib/brain/run";
 import { setStatus } from "@/lib/brain/presence";
 import { submitReview } from "@/lib/brain/reviews";
 import { getLearning, repairLearning } from "@/lib/brain/learning";
+import { botAccount, onlineOverview } from "@/lib/game";
 import { think, logMoney, toCents, money, bankFor, businessByName, businessStats, stationReport, treasury } from "@/lib/brain/ops";
 import { STATUSES, station } from "@/lib/brain/stations";
 import { MEMORY_KINDS, MODELS, EFFORTS } from "@/lib/models";
@@ -34,6 +35,8 @@ const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
 const s = (description: string, extra: Record<string, unknown> = {}) => ({ type: "string", description, ...extra });
 
 const OPS_TOOLS = [
+  { name: "game_account", description: "Make (or sign back in to) this agent's own Embervale online account. Returns a play token for the game client. Bot accounts have no password; they can only be used through this tool.", inputSchema: obj({ agent: s("Agent name") }, ["agent"]) },
+  { name: "game_online", description: "Embervale online: how many accounts exist, who is online right now and where, and recent parties with their boss progress.", inputSchema: obj({}) },
   { name: "think", description: "Post a thought to the agent's live thinking feed (the owner watches it in real time). Use it often: what you're considering, your plan, why you chose something.", inputSchema: obj({ agent: s("Agent name"), text: s("The thought, in plain words"), kind: s("Kind", { enum: ["thought", "plan", "decision"] }) }, ["agent", "text"]) },
   { name: "station_report", description: "One-screen overview for the Station Chief: who is idle, reviews waiting, messages to answer, posts due, business verdicts, money. Use it to decide who should work on what next.", inputSchema: obj({}) },
   { name: "list_businesses", description: "Businesses the crew runs (each is a Factory room), with 30-day income/costs, crew and the War Room verdict.", inputSchema: obj({}) },
@@ -424,6 +427,20 @@ async function callTool(name: string, a: Args): Promise<string> {
         if (Date.now() >= deadline) return "Still pending — the owner hasn't decided yet. Check again in a bit or keep working on something else.";
         await sleep(3000);
       }
+    }
+    case "game_account": {
+      const ag = await agentByName(a.agent);
+      const r = await botAccount(ag.id, ag.name);
+      await think(ag.id, `Signed in to Embervale online as ${r.player.name}`, "decision");
+      return JSON.stringify({ name: r.player.name, token: r.token });
+    }
+    case "game_online": {
+      const o = await onlineOverview();
+      return [
+        `${o.players} accounts · ${o.online.length} online now`,
+        ...o.online.map((p) => `- ${p.name}${p.isBot ? " (bot)" : ""} LV${p.level} ${p.hp}/${p.maxHp} HP in ${p.zone || "menu"}`),
+        ...o.parties.map((p) => `Party ${p.code} [${p.status}] ${p.dungeon} boss ${p.bossDamage}/${p.bossMax || "?"} · ${p.members.map((m) => m.name).join(", ")}`),
+      ].join("\n");
     }
     case "think": {
       const agent = await agentByName(a.agent);
