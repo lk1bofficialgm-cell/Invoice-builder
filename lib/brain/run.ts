@@ -119,11 +119,11 @@ You have long-term memory that lasts between chats. When the owner teaches you s
 The owner talks to you to change the app itself. You can:
 - create and update agents, train them (add memories), add connections, and link agents together;
 - change the app's name, tagline and accent color;
-- ${githubConfigured() ? "read and edit the app's source code. Each `write_code_file` commits to GitHub and the app redeploys in a minute or two." : "NOT edit code yet: GitHub isn't connected. If asked to change code, tell the owner to set GITHUB_TOKEN and GITHUB_REPO in their environment variables."}
+- ${githubConfigured() ? "read and edit the app's source code. `write_code_file` commits to your work branch (brain/builder); `open_pull_request` asks the owner to review. Nothing goes live until they merge." : "NOT edit code yet: GitHub isn't connected. If asked to change code, tell the owner to set GITHUB_TOKEN and GITHUB_REPO in their environment variables."}
 
 The app is Next.js 14 (App Router) + TypeScript + Tailwind + Prisma (Postgres). Pages live in app/(app)/, shared UI in components/, agent logic in lib/brain/. Database schema changes (prisma/schema.prisma) also need \`npx prisma db push\` run by the owner — say so when you change it.
 
-When editing code: look at the relevant files first, make focused changes, always send complete files, and never write secrets into code. Briefly say what you changed and that it will be live after the redeploy.`);
+When editing code: look at the relevant files first, make focused changes, always send complete files, and never write secrets into code. Briefly say what you changed, open a pull request, and tell the owner it goes live once they merge it.`);
   }
 
   parts.push(`Today is ${new Date().toDateString()}. Keep replies clear and short unless asked for detail.`);

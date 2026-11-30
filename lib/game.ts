@@ -4,6 +4,7 @@
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "crypto";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
+import { hit, clear, RateLimited } from "@/lib/rate-limit";
 
 export class GameError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -43,7 +44,8 @@ export function publicPlayer(p: { id: string; name: string; level: number; isBot
   return { id: p.id, name: p.name, level: p.level, isBot: p.isBot, partyId: p.partyId };
 }
 
-export async function signup(name: string, password: string) {
+export async function signup(name: string, password: string, ip = "unknown") {
+  await limited(`game-signup:${ip}`, 8, 60 * 60_000); // 8 new accounts per hour per IP
   name = String(name ?? "").trim();
   password = String(password ?? "");
   if (!NAME_RE.test(name)) throw new GameError("Names are 3-16 letters, numbers or _");
@@ -54,9 +56,18 @@ export async function signup(name: string, password: string) {
   return { token: await newSession(p.id), player: publicPlayer(p) };
 }
 
-export async function login(name: string, password: string) {
-  const p = await prisma.gamePlayer.findUnique({ where: { nameKey: String(name ?? "").trim().toLowerCase() } });
+async function limited(key: string, max: number, ms: number) {
+  try { await hit(key, max, ms); } catch (e) { if (e instanceof RateLimited) throw new GameError(e.message, 429); throw e; }
+}
+
+export async function login(name: string, password: string, ip = "unknown") {
+  const nameKey = String(name ?? "").trim().toLowerCase();
+  // 6 wrong tries per account per 15 min, 30 per IP per 15 min
+  await limited(`game-login-ip:${ip}`, 30, 15 * 60_000);
+  await limited(`game-login:${nameKey}`, 6, 15 * 60_000);
+  const p = await prisma.gamePlayer.findUnique({ where: { nameKey } });
   if (!p || !p.passHash || !checkPassword(String(password ?? ""), p.passHash)) throw new GameError("Wrong name or password", 401);
+  await clear(`game-login:${nameKey}`);
   return { token: await newSession(p.id), player: publicPlayer(p) };
 }
 

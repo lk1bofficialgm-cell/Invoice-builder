@@ -3,6 +3,7 @@
 // Auth is a bearer token from signup/login; no cookies are used.
 
 import { NextResponse } from "next/server";
+import { ipKey } from "@/lib/rate-limit";
 import { GameError, createParty, joinParty, leaveParty, login, playerFromToken, publicPlayer, saveGame, signup, tick } from "@/lib/game";
 
 export const dynamic = "force-dynamic";
@@ -31,8 +32,8 @@ export async function POST(req: Request) {
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "") || null;
   try {
     switch (body.action) {
-      case "signup": return json(await signup(String(body.name), String(body.password)));
-      case "login": return json(await login(String(body.name), String(body.password)));
+      case "signup": return json(await signup(String(body.name), String(body.password), ipKey(req.headers)));
+      case "login": return json(await login(String(body.name), String(body.password), ipKey(req.headers)));
       case "me": {
         const p = await playerFromToken(token);
         return json({ player: publicPlayer(p), save: p.save ?? null });

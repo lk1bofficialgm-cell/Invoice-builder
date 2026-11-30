@@ -295,7 +295,7 @@ const builderTools: ToolDef[] = [
   ),
   tool(
     "write_code_file",
-    "Create or replace a source file of this app. This commits to GitHub and the app redeploys in a minute or two. Always read a file before replacing it, and send the whole new file.",
+    "Create or replace a source file of this app on your work branch (brain/builder). Nothing goes live until the owner merges your pull request. Always read a file before replacing it, and send the whole new file. When the change is complete, call open_pull_request.",
     z.object({
       path: z.string(),
       content: z.string().describe("The complete new file contents"),
@@ -303,8 +303,14 @@ const builderTools: ToolDef[] = [
     }),
     async (input) => {
       const r = await github.writeFile(input.path, input.content, input.commit_message);
-      return `${r.created ? "Created" : "Updated"} ${input.path}. Commit: ${r.commit}`;
+      return `${r.created ? "Created" : "Updated"} ${input.path} on brain/builder. Commit: ${r.commit}`;
     },
+  ),
+  tool(
+    "open_pull_request",
+    "Ask the owner to review your code changes: opens a pull request from brain/builder into the live branch. The app only changes after they merge it.",
+    z.object({ title: z.string(), description: z.string().describe("What changed, why, and how to check it") }),
+    async (input) => `Pull request: ${await github.openPullRequest(input.title, input.description)}. Tell the owner to review and merge it on GitHub.`,
   ),
 ];
 

@@ -356,3 +356,10 @@ model CouncilPost {
   link      String   @default("") // e.g. a GitHub issue
   createdAt DateTime @default(now())
 }
+
+// Counts attempts (e.g. logins) per key so guessing passwords gets blocked.
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+}
