@@ -15,6 +15,7 @@ import { setStatus } from "@/lib/brain/presence";
 import { submitReview } from "@/lib/brain/reviews";
 import { getLearning, repairLearning } from "@/lib/brain/learning";
 import { botAccount, onlineOverview } from "@/lib/game";
+import * as ghg from "@/lib/github-game";
 import { think, logMoney, toCents, money, bankFor, businessByName, businessStats, stationReport, treasury } from "@/lib/brain/ops";
 import { STATUSES, station } from "@/lib/brain/stations";
 import { MEMORY_KINDS, MODELS, EFFORTS } from "@/lib/models";
@@ -35,6 +36,20 @@ const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
 const s = (description: string, extra: Record<string, unknown> = {}) => ({ type: "string", description, ...extra });
 
 const OPS_TOOLS = [
+  // --- GitHub (the game repo) ---
+  { name: "github_status", description: "The game's GitHub repo: is the live site (GitHub Pages) on, last site build, recent commits, open issues and PRs.", inputSchema: obj({ enable_pages: { type: "boolean", description: "Turn GitHub Pages on from the gh-pages branch if it's off" } }) },
+  { name: "github_issue", description: "File a bug, defect or idea as a GitHub issue on the game repo. Be specific: what you did, what happened, what should happen.", inputSchema: obj({ agent: s("Agent filing it"), title: s("Short title"), body: s("Details in Markdown: steps, expected, actual, where"), labels: s("Comma-separated, e.g. bug,balance,ui,idea,secret") }, ["agent", "title", "body"]) },
+  { name: "github_issues", description: "List issues and PRs on the game repo.", inputSchema: obj({ state: s("open, closed or all", { enum: ["open", "closed", "all"] }) }) },
+  { name: "github_comment", description: "Comment on a game repo issue or PR.", inputSchema: obj({ agent: s("Agent"), number: { type: "number", description: "Issue or PR number" }, body: s("Comment") }, ["agent", "number", "body"]) },
+  { name: "github_read", description: "Read a file (or list a folder) in the game repo.", inputSchema: obj({ path: s("Path, e.g. src/main.ts or src"), ref: s("Branch (default: main game branch)") }, ["path"]) },
+  { name: "github_branch", description: "Make a work branch crew/<name> off the main game branch, for a fix.", inputSchema: obj({ name: s("Short name, e.g. fix-door-key") }, ["name"]) },
+  { name: "github_write", description: "Write a file on a crew/... branch (never the main branch).", inputSchema: obj({ branch: s("crew/... branch"), path: s("File path"), content: s("Full new file content"), message: s("Commit message") }, ["branch", "path", "content", "message"]) },
+  { name: "github_pr", description: "Open a pull request from a crew/... branch into the main game branch. The owner reviews and merges.", inputSchema: obj({ agent: s("Agent"), branch: s("crew/... branch"), title: s("Title"), body: s("What it fixes and how it was tested") }, ["agent", "branch", "title", "body"]) },
+  // --- The Council ---
+  { name: "council_open", description: "Open a council session on a topic (e.g. 'Embervale playtest review').", inputSchema: obj({ topic: s("Topic") }, ["topic"]) },
+  { name: "council_say", description: "Speak in a council session. kind: say (talk/argue), finding, bug, idea, vote (your vote on a proposal), decision (chief only).", inputSchema: obj({ council_id: s("Council id (default: latest open)"), agent: s("Agent speaking"), kind: s("Kind", { enum: ["say", "finding", "bug", "idea", "vote", "decision"] }), text: s("What they say"), link: s("Optional link, e.g. a GitHub issue") }, ["agent", "text"]) },
+  { name: "council_read", description: "Read a council session (default: latest).", inputSchema: obj({ council_id: s("Council id") }) },
+  { name: "council_close", description: "Close a council session with a summary of what was decided.", inputSchema: obj({ council_id: s("Council id"), summary: s("What the council decided") }, ["summary"]) },
   { name: "game_account", description: "Make (or sign back in to) this agent's own Embervale online account. Returns a play token for the game client. Bot accounts have no password; they can only be used through this tool.", inputSchema: obj({ agent: s("Agent name") }, ["agent"]) },
   { name: "game_online", description: "Embervale online: how many accounts exist, who is online right now and where, and recent parties with their boss progress.", inputSchema: obj({}) },
   { name: "think", description: "Post a thought to the agent's live thinking feed (the owner watches it in real time). Use it often: what you're considering, your plan, why you chose something.", inputSchema: obj({ agent: s("Agent name"), text: s("The thought, in plain words"), kind: s("Kind", { enum: ["thought", "plan", "decision"] }) }, ["agent", "text"]) },
@@ -427,6 +442,60 @@ async function callTool(name: string, a: Args): Promise<string> {
         if (Date.now() >= deadline) return "Still pending — the owner hasn't decided yet. Check again in a bit or keep working on something else.";
         await sleep(3000);
       }
+    }
+    case "github_status": {
+      const on = a.enable_pages === true ? await ghg.enablePages() : "";
+      const st = await ghg.gameStatus();
+      return [on, `Repo ${st.repo} (game branch ${st.base}, default ${st.defaultBranch})`, `Live site: ${st.pages}`, `Last site build: ${st.lastPagesBuild}`, `Open issues: ${st.openIssues} · open PRs: ${st.openPRs}`, "Recent commits:", ...st.recentCommits.map((c) => `- ${c}`)].filter(Boolean).join("\n");
+    }
+    case "github_issue": {
+      const ag = await agentByName(a.agent);
+      const r = await ghg.createIssue(`${ag.emoji} ${ag.name}`, String(a.title), String(a.body), a.labels ? String(a.labels).split(",").map((x) => x.trim()).filter(Boolean) : []);
+      await think(ag.id, `Filed issue #${r.number}: ${a.title}`, "decision");
+      return `Filed #${r.number}: ${r.url}`;
+    }
+    case "github_issues": {
+      const rows = await ghg.listIssues(pickEnum(a.state, ["open", "closed", "all"] as const) ?? "open");
+      return rows.map((i) => `${i.pr ? "PR" : "#"}${i.number} [${i.state}] ${i.title}${i.labels.length ? ` (${i.labels.join(", ")})` : ""}`).join("\n") || "Nothing.";
+    }
+    case "github_comment": {
+      const ag = await agentByName(a.agent);
+      return `Commented: ${await ghg.commentIssue(`${ag.emoji} ${ag.name}`, Number(a.number), String(a.body))}`;
+    }
+    case "github_read": return ghg.readGameFile(String(a.path), a.ref ? String(a.ref) : undefined);
+    case "github_branch": return `Branch ready: ${await ghg.createBranch(String(a.name))}`;
+    case "github_write": return `Committed: ${await ghg.writeGameFile(String(a.branch), String(a.path), String(a.content), String(a.message))}`;
+    case "github_pr": {
+      const ag = await agentByName(a.agent);
+      const url = await ghg.openPR(`${ag.emoji} ${ag.name}`, String(a.branch), String(a.title), String(a.body));
+      await think(ag.id, `Opened a pull request: ${a.title}`, "decision");
+      return `PR opened: ${url}`;
+    }
+    case "council_open": {
+      const c = await prisma.council.create({ data: { topic: String(a.topic).slice(0, 200) } });
+      return `Council opened (council_id: ${c.id}).`;
+    }
+    case "council_say": {
+      const ag = await agentByName(a.agent);
+      const c = a.council_id ? await prisma.council.findUnique({ where: { id: String(a.council_id) } }) : await prisma.council.findFirst({ where: { status: "open" }, orderBy: { createdAt: "desc" } });
+      if (!c) return "No open council. Use council_open first.";
+      const kind = pickEnum(a.kind, ["say", "finding", "bug", "idea", "vote", "decision"] as const) ?? "say";
+      await prisma.councilPost.create({ data: { councilId: c.id, agentId: ag.id, kind, text: String(a.text).slice(0, 4000), link: String(a.link ?? "") } });
+      await prisma.council.update({ where: { id: c.id }, data: { updatedAt: new Date() } });
+      await think(ag.id, `Council (${c.topic}): ${String(a.text).slice(0, 300)}`, kind === "decision" || kind === "vote" ? "decision" : "thought");
+      return "Said in the council.";
+    }
+    case "council_read": {
+      const c = a.council_id ? await prisma.council.findUnique({ where: { id: String(a.council_id) }, include: { posts: { include: { agent: true }, orderBy: { createdAt: "asc" } } } })
+        : await prisma.council.findFirst({ orderBy: { createdAt: "desc" }, include: { posts: { include: { agent: true }, orderBy: { createdAt: "asc" } } } });
+      if (!c) return "No councils yet.";
+      return [`Council: ${c.topic} [${c.status}] (id ${c.id})`, ...c.posts.map((p) => `${p.agent?.name ?? "?"} [${p.kind}]: ${p.text}${p.link ? ` (${p.link})` : ""}`), c.summary ? `Summary: ${c.summary}` : ""].filter(Boolean).join("\n");
+    }
+    case "council_close": {
+      const c = a.council_id ? await prisma.council.findUnique({ where: { id: String(a.council_id) } }) : await prisma.council.findFirst({ where: { status: "open" }, orderBy: { createdAt: "desc" } });
+      if (!c) return "No open council.";
+      await prisma.council.update({ where: { id: c.id }, data: { status: "closed", summary: String(a.summary) } });
+      return "Council closed.";
     }
     case "game_account": {
       const ag = await agentByName(a.agent);

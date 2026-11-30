@@ -63,12 +63,20 @@ export async function login(name: string, password: string) {
 /** A bot agent's account (made by the agent through the Brain MCP tools). */
 export async function botAccount(agentId: string, agentName: string) {
   let p = await prisma.gamePlayer.findUnique({ where: { agentId } });
-  if (!p) {
-    let base = agentName.replace(/[^A-Za-z0-9_]/g, "").slice(0, 12) || "Bot";
-    if (base.length < 3) base = `${base}Bot`;
+  let base = agentName.replace(/[^A-Za-z0-9_]/g, "").slice(0, 12) || "Bot";
+  if (base.length < 3) base = `${base}Bot`;
+  const freeName = async () => {
     let name = base, n = 1;
-    while (await prisma.gamePlayer.findUnique({ where: { nameKey: name.toLowerCase() } })) name = `${base}${++n}`;
+    while (await prisma.gamePlayer.findFirst({ where: { nameKey: name.toLowerCase(), NOT: p ? { id: p.id } : undefined } })) name = `${base}${++n}`;
+    return name;
+  };
+  if (!p) {
+    const name = await freeName();
     p = await prisma.gamePlayer.create({ data: { name, nameKey: name.toLowerCase(), isBot: true, agentId } });
+  } else if (!p.name.startsWith(base)) {
+    // the agent was renamed: its game account follows
+    const name = await freeName();
+    p = await prisma.gamePlayer.update({ where: { id: p.id }, data: { name, nameKey: name.toLowerCase() } });
   }
   return { token: await newSession(p.id), player: publicPlayer(p), created: true };
 }

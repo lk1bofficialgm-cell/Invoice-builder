@@ -47,6 +47,7 @@ model Agent {
   plans           Plan[]
   bank            BankTxn[]
   thoughts        Thought[]
+  councilPosts    CouncilPost[]
   gamePlayer      GamePlayer?
   businesses      Business[]     @relation("BusinessCrew")
   createdAt       DateTime       @default(now())
@@ -331,4 +332,27 @@ model GameParty {
   log        Json         @default("[]")
   members    GamePlayer[]
   createdAt  DateTime     @default(now())
+}
+
+// ---------- The Council: the crew discusses, argues and votes ----------
+model Council {
+  id        String        @id @default(cuid())
+  topic     String
+  status    String        @default("open") // open | closed
+  summary   String        @default("")
+  posts     CouncilPost[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+model CouncilPost {
+  id        String   @id @default(cuid())
+  councilId String
+  council   Council  @relation(fields: [councilId], references: [id], onDelete: Cascade)
+  agentId   String?
+  agent     Agent?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  kind      String   @default("say") // say | finding | bug | idea | vote | decision
+  text      String
+  link      String   @default("") // e.g. a GitHub issue
+  createdAt DateTime @default(now())
 }
