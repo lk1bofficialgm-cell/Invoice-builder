@@ -134,3 +134,25 @@ export async function openPR(agent: string, branch: string, title: string, body:
   if (r.status === 404 || !r.data.html_url) throw new Error(`Couldn't open the PR: ${JSON.stringify(r.data).slice(0, 200)}`);
   return r.data.html_url as string;
 }
+
+/** Store Brain's MCP key as a GitHub Actions secret on the game repo, so the daily crew patrol can report back. */
+export async function setPatrolSecret() {
+  const { repo } = cfg();
+  const value = process.env.BRAIN_API_KEY;
+  if (!value) throw new Error("BRAIN_API_KEY isn't set in Brain");
+  const key = await gh(`/repos/${repo}/actions/secrets/public-key`);
+  if (key.status === 404 || !key.data.key) throw new Error("Can't read the repo's secret key. The GitHub token needs the Secrets permission (read and write).");
+  const sodium = (await import("libsodium-wrappers")).default;
+  await sodium.ready;
+  const sealed = sodium.crypto_box_seal(sodium.from_string(value), sodium.from_base64(key.data.key, sodium.base64_variants.ORIGINAL));
+  await gh(`/repos/${repo}/actions/secrets/BRAIN_API_KEY`, { method: "PUT", body: JSON.stringify({ encrypted_value: sodium.to_base64(sealed, sodium.base64_variants.ORIGINAL), key_id: key.data.key_id }) });
+  return "Saved BRAIN_API_KEY as a GitHub Actions secret on the game repo. The daily patrol will now report to Brain.";
+}
+
+/** Run a workflow (e.g. the crew patrol) right now. */
+export async function runWorkflow(file: string) {
+  const { repo, base } = cfg();
+  const r = await gh(`/repos/${repo}/actions/workflows/${encodeURIComponent(file)}/dispatches`, { method: "POST", body: JSON.stringify({ ref: base }) });
+  if (r.status === 404) throw new Error("Workflow not found, or the token needs the Actions permission.");
+  return `Started ${file}.`;
+}

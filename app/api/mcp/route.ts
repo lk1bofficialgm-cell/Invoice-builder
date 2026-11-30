@@ -39,6 +39,8 @@ const OPS_TOOLS = [
   // --- GitHub (the game repo) ---
   { name: "github_status", description: "The game's GitHub repo: is the live site (GitHub Pages) on, last site build, recent commits, open issues and PRs.", inputSchema: obj({ enable_pages: { type: "boolean", description: "Turn GitHub Pages on from the gh-pages branch if it's off" } }) },
   { name: "github_issue", description: "File a bug, defect or idea as a GitHub issue on the game repo. Be specific: what you did, what happened, what should happen.", inputSchema: obj({ agent: s("Agent filing it"), title: s("Short title"), body: s("Details in Markdown: steps, expected, actual, where"), labels: s("Comma-separated, e.g. bug,balance,ui,idea,secret") }, ["agent", "title", "body"]) },
+  { name: "github_patrol", description: "Set up or start the crew's daily patrol on GitHub Actions (bots play-test the game, report to the Council, file new bugs). setup=true stores Brain's key as a repo secret; run=true starts a patrol now.", inputSchema: obj({ setup: { type: "boolean" }, run: { type: "boolean" } }) },
+  { name: "game_cleanup", description: "Delete test data from Embervale online: a (non-bot) player account by name and/or a party by code.", inputSchema: obj({ player: s("Player name to delete"), party: s("Party code to delete") }) },
   { name: "github_issues", description: "List issues and PRs on the game repo.", inputSchema: obj({ state: s("open, closed or all", { enum: ["open", "closed", "all"] }) }) },
   { name: "github_comment", description: "Comment on a game repo issue or PR.", inputSchema: obj({ agent: s("Agent"), number: { type: "number", description: "Issue or PR number" }, body: s("Comment") }, ["agent", "number", "body"]) },
   { name: "github_read", description: "Read a file (or list a folder) in the game repo.", inputSchema: obj({ path: s("Path, e.g. src/main.ts or src"), ref: s("Branch (default: main game branch)") }, ["path"]) },
@@ -453,6 +455,24 @@ async function callTool(name: string, a: Args): Promise<string> {
       const r = await ghg.createIssue(`${ag.emoji} ${ag.name}`, String(a.title), String(a.body), a.labels ? String(a.labels).split(",").map((x) => x.trim()).filter(Boolean) : []);
       await think(ag.id, `Filed issue #${r.number}: ${a.title}`, "decision");
       return `Filed #${r.number}: ${r.url}`;
+    }
+    case "github_patrol": {
+      const out: string[] = [];
+      if (a.setup === true) out.push(await ghg.setPatrolSecret());
+      if (a.run === true) out.push(await ghg.runWorkflow("bots.yml"));
+      return out.join("\n") || "Nothing to do: pass setup and/or run.";
+    }
+    case "game_cleanup": {
+      const out: string[] = [];
+      if (a.party) {
+        const p = await prisma.gameParty.findUnique({ where: { code: String(a.party).toUpperCase() } });
+        if (p) { await prisma.gamePlayer.updateMany({ where: { partyId: p.id }, data: { partyId: null } }); await prisma.gameParty.delete({ where: { id: p.id } }); out.push(`Deleted party ${p.code}.`); } else out.push("No such party.");
+      }
+      if (a.player) {
+        const r = await prisma.gamePlayer.deleteMany({ where: { nameKey: String(a.player).toLowerCase(), isBot: false } });
+        out.push(r.count ? `Deleted player ${a.player}.` : "No such (non-bot) player.");
+      }
+      return out.join("\n") || "Nothing to delete.";
     }
     case "github_issues": {
       const rows = await ghg.listIssues(pickEnum(a.state, ["open", "closed", "all"] as const) ?? "open");
