@@ -324,6 +324,19 @@ async function latestCouncil() {
 
 const crewTools: ToolDef[] = [
   tool(
+    "read_skill",
+    "Read the full steps of an approved skill (a proven way to do a task). Call it when a task matches one of your skills, then follow it.",
+    z.object({ name: z.string().describe("Skill name, e.g. arpg-balance-review") }),
+    async (input) => {
+      const k = await prisma.skill.findFirst({ where: { name: input.name.trim().toLowerCase(), status: "approved" } });
+      if (!k) {
+        const all = await prisma.skill.findMany({ where: { status: "approved" }, select: { name: true } });
+        return `No approved skill named "${input.name}". Approved skills: ${all.map((x) => x.name).join(", ") || "none yet"}.`;
+      }
+      return `# ${k.name}\n${k.description}\n\n${k.instructions}`;
+    },
+  ),
+  tool(
     "council_read",
     "Read the open Council session: what your teammates said, found and proposed. Read it before you post.",
     z.object({}),

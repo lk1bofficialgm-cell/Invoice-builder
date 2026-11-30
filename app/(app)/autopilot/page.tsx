@@ -35,6 +35,7 @@ export default function AutopilotPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [now, setNow] = useState(Date.now());
+  const [daily, setDailyState] = useState<boolean | null>(null);
   const newest = useRef<string | null>(null);
   const runId = useRef<string | null>(null);
 
@@ -46,7 +47,7 @@ export default function AutopilotPage() {
         const r = await fetch(u, { cache: "no-store" }).then((x) => x.json());
         if (stop) return;
         if (r.run?.id !== runId.current) { runId.current = r.run?.id ?? null; newest.current = null; setThoughts([]); }
-        setRun(r.run); setAgents(r.agents ?? []); setPosts(r.posts ?? []); setLearned(r.learned ?? []);
+        setRun(r.run); setAgents(r.agents ?? []); if (typeof r.daily === "boolean") setDailyState((d) => d ?? r.daily); setPosts(r.posts ?? []); setLearned(r.learned ?? []);
         if (r.thoughts?.length) {
           newest.current = r.thoughts[r.thoughts.length - 1].at;
           setThoughts((old) => [...[...r.thoughts].reverse(), ...old].slice(0, 400));
@@ -72,6 +73,12 @@ export default function AutopilotPage() {
     setBusy(false);
   }
 
+  async function toggleDaily() {
+    const next = !daily;
+    setDailyState(next);
+    await fetch("/api/autopilot", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ daily: next }) }).catch(() => setDailyState(!next));
+  }
+
   const list = tab === "thinking" ? thoughts : tab === "council" ? [...posts].reverse() : [...learned].reverse();
   const counts = { thinking: thoughts.filter((t) => t.kind !== "status").length, council: posts.length, learned: learned.length };
 
@@ -80,7 +87,7 @@ export default function AutopilotPage() {
       <div>
         <div className="eyebrow mb-1">Station · Autopilot</div>
         <h1 className="font-display text-2xl font-bold md:text-3xl">Crew <span className="accent-text">on their own</span></h1>
-        <p className="text-sm text-zinc-400">Press start and the whole crew works for 3 minutes with nobody steering. Each one picks a problem in Embervale that fits their job, studies it, saves what they learn and argues it out with the others. Costs about 20–40 cents of Claude credit.</p>
+        <p className="text-sm text-zinc-400">The whole crew works for 3 minutes with nobody steering. Each one takes their Embervale issue, reads the real code, posts concrete fixes and argues it out with the others. Runs on Claude Sonnet. About 50 cents to $1 of Claude credit per session.</p>
       </div>
 
       <section className="card flex flex-wrap items-center gap-4 p-4">
@@ -93,6 +100,10 @@ export default function AutopilotPage() {
             : run ? <span className="text-zinc-400">○ Last session finished · {run.turns} turns</span>
             : <span className="text-zinc-500">○ No session yet</span>}
         </div>
+        <label className="ml-auto flex min-h-11 cursor-pointer items-center gap-2 text-sm text-zinc-300">
+          <input type="checkbox" className="h-5 w-5" checked={!!daily} disabled={daily === null} onChange={toggleDaily} />
+          Work on their own every day
+        </label>
         {err && <p className="w-full text-sm text-[#ff4d6d]">{err}</p>}
         {run?.log?.length ? <p className="w-full text-xs text-[#ffb020]">Problems: {run.log.slice(-3).join(" · ")}</p> : null}
       </section>

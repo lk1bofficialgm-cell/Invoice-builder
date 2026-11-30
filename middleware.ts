@@ -13,6 +13,6 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Owner-only except: login, NextAuth, the MCP endpoint (its own API key), the public game API (its own player tokens), static files.
-  matcher: ["/((?!login|api/auth|api/mcp|api/game|_next/static|_next/image|favicon\\.ico|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)"],
+  // Owner-only except: login, NextAuth, the MCP endpoint (its own API key), the public game API (its own player tokens), the daily cron (its own secret), static files.
+  matcher: ["/((?!login|api/auth|api/mcp|api/game|api/cron|_next/static|_next/image|favicon\\.ico|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)"],
 };

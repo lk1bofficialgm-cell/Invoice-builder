@@ -13,6 +13,7 @@ model AppSettings {
   appName     String   @default("Brain")
   accentColor String   @default("#8b5cf6")
   tagline     String   @default("Train your agents. Grow your brain.")
+  autopilotDaily Boolean @default(true) // the crew runs one autopilot session a day by themselves
   updatedAt   DateTime @updatedAt
 }
 

@@ -6,25 +6,27 @@
 import { prisma } from "@/lib/prisma";
 import { runAgent, apiConfigured } from "./run";
 
-const MODEL = "claude-haiku-5-5";
+const MODEL = "claude-sonnet-5-5"; // smart enough to do real work, far cheaper than Opus
+const EFFORT = "low";
+const GAP_MS = 40_000; // at most one turn every 40 s per agent
 
 function prompt(round: number, secondsLeft: number, name: string) {
-  const head = `AUTOPILOT, round ${round}. Your owner is watching you work live and will not answer, so decide everything yourself. About ${secondsLeft} seconds are left in this session. Stay in your role.`;
+  const head = `AUTOPILOT, round ${round}. You are ${name}. Your owner is watching live and will not answer, so decide everything yourself. About ${secondsLeft} seconds are left. Stay in your role and produce REAL work, not chatter.`;
   if (round === 1) {
     return `${head}
-1. Call game_bugs and council_read to see what's going on.
-2. Pick ONE problem in Embervale that fits your role. Say which one and why in a sentence.
-3. Learn something that helps: one web_search at most, or read the game code with game_file.
-4. Save what you learned with remember (kind "lesson" or "skill"), written so you can use it next time.
-5. Post your idea to the Council with council_post (kind "idea" or "finding"), 1-3 sentences.
-Keep your final reply to 2 sentences.`;
+1. Check the shared brain for the crew plan, then council_read. Call game_bugs only if you need the list.
+2. Take the Embervale issue you own in the plan (or one nobody owns that fits your role). If one of your skills fits, read_skill and follow it.
+3. Look at the real code with game_file (use find to jump to the right spot). Don't claim anything you didn't see.
+4. Post ONE concrete result to the Council with council_post (kind "finding" or "idea"): the exact file and function, what to change, and the numbers. 2-4 sentences.
+5. If you learned something reusable, save it with remember (kind "lesson" or "skill").
+Final reply: 1-2 sentences.`;
   }
   return `${head}
-1. council_read: see what your teammates posted since you last looked.
-2. Reply to ONE teammate by name with council_post: agree and build on it, or push back with a reason (kind "say" or "vote").
-3. Only if you learned something truly NEW from them, save it with remember. Don't save what you already remember.
-4. If you have time, take one more step on your own problem (one web_search or game_file at most) and post the result.
-Keep your final reply to 2 sentences. You are ${name}.`;
+1. council_read. Pick the ONE post that matters most to your work.
+2. Check it against the code if you can, then reply by name with council_post: agree and add the next concrete step, or push back with evidence (file, number). kind "say", "vote" or "finding".
+3. If there's time, take the next step on your own issue and post the result.
+4. Save a lesson only if it's new and reusable. Never save who-said-what logs.
+Final reply: 1-2 sentences.`;
 }
 
 export async function currentRun() {
@@ -34,6 +36,15 @@ export async function currentRun() {
     return prisma.autopilotRun.update({ where: { id: r.id }, data: { status: "done" } });
   }
   return r;
+}
+
+/** Whether the crew runs a session by themselves once a day. */
+export async function dailyOn() {
+  const st = await prisma.appSettings.findUnique({ where: { id: "app" } });
+  return st?.autopilotDaily ?? true;
+}
+export async function setDaily(on: boolean) {
+  await prisma.appSettings.upsert({ where: { id: "app" }, create: { id: "app", autopilotDaily: on }, update: { autopilotDaily: on } });
 }
 
 /** Start a session. Returns the run, or throws if one is already going. */
@@ -72,7 +83,7 @@ export async function runAutopilot(runId: string) {
           agentId: a.id,
           conversationId: convo,
           userText: prompt(round, left, a.name),
-          override: { model: MODEL, effort: "low", searches: 1, deadline: end },
+          override: { model: MODEL, effort: EFFORT, searches: 1, deadline: end },
         })) {
           if (ev.type === "conversation") convo = ev.id;
           if (ev.type === "error") { await note(runId, `${a.name}: ${ev.message}`); return; }
@@ -84,8 +95,8 @@ export async function runAutopilot(runId: string) {
       }
       // a long conversation gets expensive: start fresh every 3 rounds
       if (round % 3 === 0) convo = null;
-      // at most one turn every 25 s per agent, so a session stays cheap
-      const wait = 25_000 - (Date.now() - began);
+      // a limited number of turns per agent, so a session stays cheap
+      const wait = GAP_MS - (Date.now() - began);
       if (wait > 0) await new Promise((r) => setTimeout(r, Math.min(wait, Math.max(0, end - Date.now()))));
     }
   };
@@ -102,7 +113,8 @@ export async function runAutopilot(runId: string) {
 /** Everything the live page shows. */
 export async function autopilotView(since?: string) {
   const run = await currentRun();
-  if (!run) return { run: null, thoughts: [], posts: [], learned: [], agents: [] };
+  const daily = await dailyOn();
+  if (!run) return { run: null, thoughts: [], posts: [], learned: [], agents: [], daily };
   const after = since ? new Date(since) : run.startedAt;
   const [thoughts, posts, agents, memories] = await Promise.all([
     prisma.thought.findMany({ where: { createdAt: { gt: after < run.startedAt ? run.startedAt : after } }, include: { agent: { select: { name: true, emoji: true } } }, orderBy: { createdAt: "asc" }, take: 200 }),
@@ -116,5 +128,6 @@ export async function autopilotView(since?: string) {
     posts: posts.map((p) => ({ id: p.id, kind: p.kind, text: p.text, at: p.createdAt.toISOString(), name: p.agent?.name ?? "?", emoji: p.agent?.emoji ?? "?" })),
     learned: memories.map((m) => ({ id: m.id, kind: m.kind, text: m.content, name: m.agent?.name ?? "Shared brain", emoji: m.agent?.emoji ?? "◎" })),
     agents,
+    daily,
   };
 }

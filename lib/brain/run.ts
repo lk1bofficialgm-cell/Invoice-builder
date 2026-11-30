@@ -126,6 +126,15 @@ The app is Next.js 14 (App Router) + TypeScript + Tailwind + Prisma (Postgres). 
 When editing code: look at the relevant files first, make focused changes, always send complete files, and never write secrets into code. Briefly say what you changed, open a pull request, and tell the owner it goes live once they merge it.`);
   }
 
+  parts.push(`## How to work well (this is what makes you good at your job)
+- Think before you answer. For anything bigger than small talk, work out a plan first.
+- Check, don't guess. Before you state a fact about the game or the code, look it up (game_file, game_bugs, recall). Quote the file and the real name or number you found. If you couldn't check, say so plainly.
+- Do math step by step and check it once more before you give a number.
+- Give a clear recommendation and the reason, not a list of maybes. Then the next concrete step.
+- Use your skills: when a task matches one of your skills, call read_skill and follow its steps.
+- Build on what the crew already decided (the shared brain and the Council). Don't redo work or contradict it without a reason.
+- Save only what is new and will matter later. Never save logs of who said what.
+- Say "I don't know" instead of making something up.`);
   parts.push(`Today is ${new Date().toDateString()}. Keep replies clear and short unless asked for detail.`);
   return parts.filter(Boolean).join("\n\n");
 }
