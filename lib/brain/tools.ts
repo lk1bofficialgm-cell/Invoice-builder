@@ -6,6 +6,7 @@ import * as github from "@/lib/github";
 import { askAgentOnce } from "./run";
 import { proposeSkill } from "@/lib/skills";
 import * as gameGh from "@/lib/github-game";
+import { engineBoard, engineTask } from "./engine";
 
 export type ToolContext = { agentId: string; agentName: string };
 
@@ -361,6 +362,18 @@ const crewTools: ToolDef[] = [
       await prisma.council.update({ where: { id: c.id }, data: { updatedAt: new Date() } });
       return "Posted to the Council.";
     },
+  ),
+  tool(
+    "engine_board",
+    "Read the Engine Lab roadmap for Embervale's next-gen WebGPU engine (tasks, owners, status, notes) and the latest speed tests.",
+    z.object({}),
+    async () => engineBoard(),
+  ),
+  tool(
+    "engine_update",
+    "Update an Engine Lab task you work on: status (todo, doing, done, blocked) and/or a progress note. Use the id from engine_board.",
+    z.object({ id: z.string(), status: z.enum(["todo", "doing", "done", "blocked"]).optional(), notes: z.string().optional().describe("What you found or did, with file names and numbers") }),
+    async (input) => engineTask(input),
   ),
   tool(
     "game_bugs",

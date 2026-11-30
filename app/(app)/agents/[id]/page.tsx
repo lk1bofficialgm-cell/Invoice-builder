@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { AgentForm } from "@/components/agent-form";
 import { MemoryList } from "@/components/memory-list";
 import { ConfirmButton } from "@/components/confirm-button";
-import { updateAgent, deleteAgent, setLinks } from "@/lib/actions";
+import { updateAgent, deleteAgent, setLinks, backupAgent, restoreAgent } from "@/lib/actions";
 import { getLearning } from "@/lib/brain/learning";
 import { LevelCard } from "@/components/level-card";
 import { ThoughtFeed } from "@/components/thought-feed";
@@ -20,7 +20,10 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
     prisma.connection.findMany({ orderBy: { name: "asc" } }),
     prisma.agent.findMany({ where: { id: { not: agent.id } }, orderBy: { name: "asc" } }),
   ]);
-  const [learningAll, bank] = await Promise.all([getLearning(), bankFor(agent.id, 25)]);
+  const [learningAll, bank, backups] = await Promise.all([
+    getLearning(), bankFor(agent.id, 25),
+    prisma.agentSnapshot.findMany({ where: { agentId: agent.id }, orderBy: { createdAt: "desc" }, take: 10, select: { id: true, reason: true, memories: true, createdAt: true } }),
+  ]);
   const learning = learningAll.agents.find((l) => l.agentId === agent.id);
   const hasConn = new Set(agent.connections.map((c) => c.id));
   const hasMate = new Set(agent.teammates.map((t) => t.id));
@@ -39,6 +42,26 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
       <ThoughtFeed agentId={agent.id} name={agent.name} />
 
       {learning && <LevelCard l={learning} />}
+
+      <section className="card p-5" id="backups">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display font-bold">Backups</h2>
+            <p className="text-sm text-zinc-400">A full copy of {agent.name} (settings and every memory) is saved every day and before each autopilot run. Restore any copy if something goes wrong. Restoring saves a copy first, so it can be undone too.</p>
+          </div>
+          <form action={backupAgent.bind(null, agent.id)}><button className="btn-secondary min-h-11 px-4">Back up now</button></form>
+        </div>
+        {backups.length === 0 ? <p className="text-sm text-zinc-500">No backups yet. The first one is made tonight, or tap Back up now.</p> : (
+          <ul className="divide-y divide-zinc-800 text-sm">
+            {backups.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span><span className="font-mono text-xs text-zinc-400">{b.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</span> · {b.reason || "backup"} · {b.memories} memories</span>
+                <ConfirmButton action={restoreAgent.bind(null, b.id, agent.id)} message={`Put ${agent.name} back the way they were at ${b.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC? (A copy of now is saved first.)`} className="btn-secondary min-h-11 px-3">Restore</ConfirmButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="card p-5" id="bank">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -130,9 +153,12 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
       </section>
 
       {!agent.isBuilder && (
-        <ConfirmButton action={deleteAgent.bind(null, agent.id)} message={`Delete ${agent.name} and all its memories and chats?`}>
-          Delete agent
-        </ConfirmButton>
+        <div>
+          <p className="mb-3 text-sm text-zinc-400">{agent.name}&apos;s backups are kept even after a delete, so they can be brought back.</p>
+          <ConfirmButton action={deleteAgent.bind(null, agent.id)} message={`Delete ${agent.name} and all its memories and chats?`}>
+            Delete agent
+          </ConfirmButton>
+        </div>
       )}
     </div>
   );

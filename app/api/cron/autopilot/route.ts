@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { waitUntil } from "@vercel/functions";
 import { startAutopilot, runAutopilot, dailyOn } from "@/lib/brain/autopilot";
+import { snapshotAll } from "@/lib/brain/backup";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -12,6 +13,7 @@ export async function GET(req: Request) {
   const got = Buffer.from(req.headers.get("authorization") ?? "");
   const want = Buffer.from(`Bearer ${secret ?? ""}`);
   if (!secret || got.length !== want.length || !timingSafeEqual(got, want)) return new Response("Unauthorized", { status: 401 });
+  await snapshotAll("daily"); // daily backup of every agent, even if autopilot is off
   if (!(await dailyOn())) return NextResponse.json({ ok: true, skipped: "daily autopilot is off" });
   try {
     const run = await startAutopilot(3);

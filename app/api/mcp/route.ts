@@ -10,6 +10,7 @@
 
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { askAgent, agentBrief, apiConfigured } from "@/lib/brain/run";
 import { setStatus } from "@/lib/brain/presence";
 import { submitReview } from "@/lib/brain/reviews";
@@ -18,6 +19,8 @@ import { botAccount, onlineOverview } from "@/lib/game";
 import * as ghg from "@/lib/github-game";
 import { waitUntil } from "@vercel/functions";
 import { startAutopilot, runAutopilot, autopilotView } from "@/lib/brain/autopilot";
+import { snapshotAgent, snapshotAll, restoreSnapshot } from "@/lib/brain/backup";
+import { engineBoard, engineTask, engineBench } from "@/lib/brain/engine";
 import { think, logMoney, toCents, money, bankFor, businessByName, businessStats, stationReport, treasury } from "@/lib/brain/ops";
 import { STATUSES, station } from "@/lib/brain/stations";
 import { MEMORY_KINDS, MODELS, EFFORTS } from "@/lib/models";
@@ -41,6 +44,12 @@ const OPS_TOOLS = [
   // --- GitHub (the game repo) ---
   { name: "github_status", description: "The game's GitHub repo: is the live site (GitHub Pages) on, last site build, recent commits, open issues and PRs.", inputSchema: obj({ enable_pages: { type: "boolean", description: "Turn GitHub Pages on from the gh-pages branch if it's off" } }) },
   { name: "github_issue", description: "File a bug, defect or idea as a GitHub issue on the game repo. Be specific: what you did, what happened, what should happen.", inputSchema: obj({ agent: s("Agent filing it"), title: s("Short title"), body: s("Details in Markdown: steps, expected, actual, where"), labels: s("Comma-separated, e.g. bug,balance,ui,idea,secret") }, ["agent", "title", "body"]) },
+  { name: "agent_backup", description: "Save a full copy (settings + memories) of one agent, or of every agent if agent is left out.", inputSchema: obj({ agent: s("Agent name (optional)") }) },
+  { name: "agent_backups", description: "List saved copies of an agent (or of agents that were deleted, with deleted=true).", inputSchema: obj({ agent: s("Agent name"), deleted: { type: "boolean" } }) },
+  { name: "agent_restore", description: "Put an agent back the way it was in a saved copy (a copy of now is saved first). Also brings back a deleted agent.", inputSchema: obj({ snapshot_id: s("Copy id from agent_backups") }, ["snapshot_id"]) },
+  { name: "engine_board", description: "Read the Engine Lab roadmap (Embervale's next-gen WebGPU engine) and the latest speed tests.", inputSchema: obj({}) },
+  { name: "engine_task", description: "Add a roadmap task (no id) or update one (with id): status todo|doing|done|blocked, owner, notes.", inputSchema: obj({ id: s("Task id to update"), title: s("Title"), detail: s("What it means"), owner: s("Agent"), status: s("Status", { enum: ["todo", "doing", "done", "blocked"] }), notes: s("Progress notes"), order: { type: "number" } }) },
+  { name: "engine_bench", description: "Record a speed test of the game renderer.", inputSchema: obj({ renderer: s("webgl or webgpu"), device: s("desktop, phone or headless"), fps: { type: "number" }, draw_calls: { type: "number" }, triangles: { type: "number" }, note: s("Note"), by: s("Who ran it") }, ["renderer", "fps"]) },
   { name: "crew_autopilot", description: "Start the crew working and learning on their own for a few minutes (start=true), or see how the session is going. Costs a little Claude API credit (Haiku).", inputSchema: obj({ start: { type: "boolean" }, minutes: { type: "number", description: "1-4, default 3" } }) },
   { name: "github_patrol", description: "Set up or start the crew's daily patrol on GitHub Actions (bots play-test the game, report to the Council, file new bugs). setup=true stores Brain's key as a repo secret; run=true starts a patrol now.", inputSchema: obj({ setup: { type: "boolean" }, run: { type: "boolean" } }) },
   { name: "game_cleanup", description: "Delete test data from Embervale online: a (non-bot) player account by name and/or a party by code.", inputSchema: obj({ player: s("Player name to delete"), party: s("Party code to delete") }) },
@@ -745,6 +754,24 @@ async function callTool(name: string, a: Args): Promise<string> {
       });
       return `Saved connector "${c.name}" in the app. Give it to agents on their Train page.`;
     }
+    case "agent_backup": {
+      if (a.agent) { const x = await agentByName(a.agent); const sn = await snapshotAgent(x.id, "manual"); return `Saved a copy of ${x.name} (${sn.memories} memories). id: ${sn.id}`; }
+      return `Saved a copy of all ${await snapshotAll("manual")} agents.`;
+    }
+    case "agent_backups": {
+      let where: Prisma.AgentSnapshotWhereInput;
+      if (a.deleted === true) { const ids = (await prisma.agent.findMany({ select: { id: true } })).map((x) => x.id); where = { agentId: { notIn: ids } }; }
+      else { const x = await agentByName(a.agent); where = { agentId: x.id }; }
+      const rows = await prisma.agentSnapshot.findMany({ where, orderBy: { createdAt: "desc" }, take: 20 });
+      return rows.map((r) => `${r.id} · ${r.agentName} · ${r.createdAt.toISOString().slice(0, 16)} · ${r.reason} · ${r.memories} memories`).join("\n") || "No copies.";
+    }
+    case "agent_restore": {
+      const r = await restoreSnapshot(String(a.snapshot_id));
+      return `${r.recreated ? "Brought back" : "Restored"} ${r.agent} from ${r.from.toISOString().slice(0, 16)} (${r.memories} memories).`;
+    }
+    case "engine_board": return engineBoard();
+    case "engine_task": return engineTask(a);
+    case "engine_bench": return engineBench(a);
     case "crew_autopilot": {
       if (a.start === true) {
         const run = await startAutopilot(Number(a.minutes) || 3);

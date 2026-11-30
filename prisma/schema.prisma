@@ -375,3 +375,42 @@ model AutopilotRun {
   turns     Int      @default(0)
   log       Json     @default("[]")
 }
+
+// A saved copy of an agent (settings + every memory), so nothing can ruin them for good.
+model AgentSnapshot {
+  id        String   @id @default(cuid())
+  agentId   String
+  agentName String
+  reason    String   @default("") // e.g. "daily", "before autopilot", "manual"
+  data      Json // { settings: {...}, memories: [{content, kind, source}] }
+  memories  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([agentId, createdAt])
+}
+
+// The Engine Lab: the crew's roadmap for Embervale's next-gen (WebGPU) engine.
+model EngineTask {
+  id        String   @id @default(cuid())
+  title     String
+  detail    String   @default("")
+  owner     String   @default("") // agent name
+  status    String   @default("todo") // todo | doing | done | blocked
+  order     Int      @default(0)
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Speed tests of the game's renderer.
+model EngineBench {
+  id        String   @id @default(cuid())
+  renderer  String // webgl | webgpu
+  device    String   @default("") // desktop | phone | headless
+  fps       Float
+  drawCalls Int      @default(0)
+  triangles Int      @default(0)
+  note      String   @default("")
+  by        String   @default("")
+  createdAt DateTime @default(now())
+}

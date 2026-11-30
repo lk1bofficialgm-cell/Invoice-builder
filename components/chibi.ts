@@ -40,6 +40,10 @@ const CREW: Record<string, Look> = {
   hikari: { hair: "beanie", outfit: "jacket", extra: "none", accent: 0xff3fb4, hairColor: 0xe2a0c4 },  // 3D artist
   kiyomi: { hair: "long", outfit: "coat", extra: "glasses", accent: 0x3ff0ff, hairColor: 0x0f3b3a },   // coach, secrets
   yume: { hair: "buns", outfit: "hoodie", extra: "headphones", accent: 0x38bdf8, hairColor: 0x232f78 }, // UI designer
+  daichi: { hair: "swept", outfit: "vest", extra: "visor", accent: 0xf97316, hairColor: 0x2b1d14 },     // engine architect
+  sora: { hair: "long", outfit: "jacket", extra: "scarf", accent: 0x22d3ee, hairColor: 0xdbe7ff },      // level + world designer
+  hayate: { hair: "spiky", outfit: "jacket", extra: "mask", accent: 0xef4444, hairColor: 0xe5e7eb },    // animator + VFX
+  kanon: { hair: "hood", outfit: "hoodie", extra: "headphones", accent: 0xa3e635, hairColor: 0x3b0764 }, // sound + music
 };
 
 /** A look for crew member number `slot` (different for every slot). */

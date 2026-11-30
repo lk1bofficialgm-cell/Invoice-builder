@@ -5,6 +5,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { runAgent, apiConfigured } from "./run";
+import { snapshotAll } from "./backup";
 
 const MODEL = "claude-sonnet-5-5"; // smart enough to do real work, far cheaper than Opus
 const EFFORT = "low";
@@ -53,6 +54,7 @@ export async function startAutopilot(minutes = 3) {
   const cur = await currentRun();
   if (cur && cur.status === "running") throw new Error("The crew is already on autopilot.");
   const mins = Math.max(1, Math.min(4, Math.round(minutes)));
+  await snapshotAll("before autopilot"); // so a bad session can always be undone
   const now = new Date();
   const council = await prisma.council.create({ data: { topic: `Autopilot · ${now.toUTCString().slice(5, 22)} UTC` } });
   // close older open councils so the crew talks in this one

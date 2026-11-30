@@ -7,6 +7,7 @@ import { requireAuth } from "./auth";
 import { MEMORY_KINDS, MODELS, EFFORTS } from "./models";
 import { saveFile, guessMime, isTextMime } from "./files";
 import { decideReview } from "./brain/reviews";
+import { snapshotAgent, restoreSnapshot } from "./brain/backup";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const pick = <T extends readonly string[]>(v: string, allowed: T, fallback: T[number]) =>
@@ -201,4 +202,16 @@ export async function deleteSkill(id: string) {
   await requireAuth();
   await prisma.skill.delete({ where: { id } });
   redirect("/skills");
+}
+
+// ---------- agent backups ----------
+export async function backupAgent(agentId: string) {
+  await requireAuth();
+  await snapshotAgent(agentId, "manual");
+  revalidatePath(`/agents/${agentId}`);
+}
+export async function restoreAgent(snapshotId: string, agentId: string) {
+  await requireAuth();
+  await restoreSnapshot(snapshotId);
+  revalidatePath(`/agents/${agentId}`);
 }
