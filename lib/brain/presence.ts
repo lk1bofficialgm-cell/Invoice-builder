@@ -11,6 +11,8 @@ export async function setStatus(agentId: string, status: string, detail: string)
       data: { status: s, statusDetail: text, statusAt: new Date() },
     }),
     prisma.activity.create({ data: { agentId, status: s, text: text || s } }),
+    // also shows in the agent's live thinking feed
+    prisma.thought.create({ data: { agentId, kind: "status", text: text || s } }),
   ]);
   return s;
 }

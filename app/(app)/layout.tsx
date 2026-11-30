@@ -8,12 +8,14 @@ import { getLearning } from "@/lib/brain/learning";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [settings, builder, agents, pending, learning] = await Promise.all([
+  const [settings, builder, agents, pending, learning, inbox, due] = await Promise.all([
     getSettings(),
     getBuilder(),
     prisma.agent.findMany({ where: { isBuilder: false }, orderBy: { createdAt: "asc" } }),
     prisma.review.count({ where: { status: "pending" } }),
     getLearning().catch(() => null),
+    prisma.inboxMessage.count({ where: { status: { in: ["new", "drafted"] } } }),
+    prisma.post.count({ where: { status: "scheduled", scheduledAt: { lte: new Date() } } }),
   ]);
   const now = Date.now();
   const crew = agents.map((a) => {
@@ -26,7 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ? learning.agents.filter((x) => x.health !== "ok").length + learning.system.filter((c) => c.state !== "ok").length
     : 0;
   const bad = !!learning && (learning.agents.some((x) => x.health === "bad") || learning.system.some((c) => c.state === "bad"));
-  const nav = <SideNav appName={settings.appName} builderId={builder.id} pending={pending} agents={crew} issues={issues} bad={bad} />;
+  const nav = <SideNav appName={settings.appName} builderId={builder.id} pending={pending} agents={crew} issues={issues} bad={bad} inbox={inbox} due={due} />;
 
   return (
     <div style={{ ["--accent" as string]: settings.accentColor }} className="min-h-screen md:flex">

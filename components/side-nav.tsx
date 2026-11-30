@@ -11,21 +11,36 @@ type Props = {
   agents: NavAgent[];
   issues: number;
   bad: boolean;
+  inbox: number;
+  due: number;
 };
 
-const LINKS = (builderId: string) => [
-  { href: "/", label: "Command Base", icon: "◈" },
-  { href: "/reviews", label: "Review Bay", icon: "⬡", badge: true },
-  { href: "/learning", label: "Learning levels", icon: "⬢", health: true },
-  { href: "/projects", label: "Projects", icon: "▤" },
-  { href: "/skills", label: "Skills", icon: "✧" },
-  { href: "/brain", label: "Shared brain", icon: "◎" },
-  { href: `/agents/${builderId}/chat`, label: "Builder chat", icon: "⌘" },
-  { href: "/connections", label: "Connections", icon: "⇄" },
-  { href: "/settings", label: "Settings", icon: "⚙" },
+type NavLink = { href: string; label: string; icon: string; badge?: "pending" | "inbox" | "due"; health?: boolean };
+const SECTIONS = (builderId: string): { title: string; links: NavLink[] }[] => [
+  { title: "Station", links: [
+    { href: "/", label: "Command Base", icon: "◈" },
+    { href: "/reviews", label: "Review Bay", icon: "⬡", badge: "pending" },
+    { href: "/learning", label: "Learning levels", icon: "⬢", health: true },
+    { href: `/agents/${builderId}/chat`, label: "Station Chief", icon: "⌘" },
+  ] },
+  { title: "Rooms", links: [
+    { href: "/factory", label: "Factory", icon: "▣" },
+    { href: "/treasury", label: "Treasury", icon: "◇" },
+    { href: "/comms", label: "Comms Lab", icon: "✉", badge: "inbox" },
+    { href: "/publishing", label: "Publishing Bay", icon: "➚", badge: "due" },
+    { href: "/war-room", label: "War Room", icon: "⚑" },
+    { href: "/archives", label: "Archives", icon: "▤" },
+  ] },
+  { title: "Setup", links: [
+    { href: "/projects", label: "Projects", icon: "▥" },
+    { href: "/skills", label: "Skills", icon: "✧" },
+    { href: "/brain", label: "Shared brain", icon: "◎" },
+    { href: "/connections", label: "Connections", icon: "⇄" },
+    { href: "/settings", label: "Settings", icon: "⚙" },
+  ] },
 ];
 
-export function SideNav({ appName, builderId, pending, agents, issues, bad }: Props) {
+export function SideNav({ appName, builderId, pending, agents, issues, bad, inbox, due }: Props) {
   const path = usePathname();
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href.replace(/\/chat$/, "")));
   const working = agents.filter((a) => a.busy).length;
@@ -43,27 +58,33 @@ export function SideNav({ appName, builderId, pending, agents, issues, bad }: Pr
         </span>
       </Link>
 
-      <nav className="flex flex-col gap-0.5 text-sm">
-        {LINKS(builderId).map((l) => {
-          const on = active(l.href);
-          return (
-            <Link key={l.href} href={l.href}
-              className={`relative flex items-center gap-3 px-3 py-2 transition ${on ? "bg-[color-mix(in_srgb,var(--accent)_16%,transparent)] text-white" : "text-zinc-300 hover:bg-zinc-800/60 hover:text-white"}`}>
-              {on && <span className="absolute inset-y-1 left-0 w-0.5" style={{ background: "var(--accent)", boxShadow: "0 0 10px var(--accent)" }} />}
-              <span className={`w-4 text-center ${on ? "accent-text" : "text-zinc-500"}`}>{l.icon}</span>
-              <span className="flex-1">{l.label}</span>
-              {"health" in l && (
-                <span className="font-mono text-[10px] font-bold tracking-widest" title={issues ? `${issues} learning issue(s)` : "All agents learning"}
-                  style={{ color: bad ? "#ff4d6d" : issues ? "#ffb020" : "#4ade80" }}>
-                  {issues ? `● ${issues}` : "● OK"}
-                </span>
-              )}
-              {"badge" in l && l.badge && pending > 0 && (
-                <span className="px-1.5 font-mono text-[11px] font-bold text-black" style={{ background: "var(--amber)", clipPath: "polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px)" }}>{pending}</span>
-              )}
-            </Link>
-          );
-        })}
+      <nav className="flex flex-col gap-3 text-sm">
+        {SECTIONS(builderId).map((sec) => (
+          <div key={sec.title} className="flex flex-col gap-0.5">
+            <div className="eyebrow mb-1 px-3 text-[9px]">{sec.title}</div>
+            {sec.links.map((l) => {
+              const on = active(l.href);
+              const count = l.badge === "pending" ? pending : l.badge === "inbox" ? inbox : l.badge === "due" ? due : 0;
+              return (
+                <Link key={l.href} href={l.href}
+                  className={`relative flex items-center gap-3 px-3 py-1.5 transition ${on ? "bg-[color-mix(in_srgb,var(--accent)_16%,transparent)] text-white" : "text-zinc-300 hover:bg-zinc-800/60 hover:text-white"}`}>
+                  {on && <span className="absolute inset-y-1 left-0 w-0.5" style={{ background: "var(--accent)", boxShadow: "0 0 10px var(--accent)" }} />}
+                  <span className={`w-4 text-center ${on ? "accent-text" : "text-zinc-500"}`}>{l.icon}</span>
+                  <span className="flex-1">{l.label}</span>
+                  {l.health && (
+                    <span className="font-mono text-[10px] font-bold tracking-widest" title={issues ? `${issues} learning issue(s)` : "All agents learning"}
+                      style={{ color: bad ? "#ff4d6d" : issues ? "#ffb020" : "#4ade80" }}>
+                      {issues ? `● ${issues}` : "● OK"}
+                    </span>
+                  )}
+                  {count > 0 && (
+                    <span className="px-1.5 font-mono text-[11px] font-bold text-black" style={{ background: l.badge === "pending" ? "var(--amber)" : "var(--cyan)", clipPath: "polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px)" }}>{count}</span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
       <div className="flex min-h-0 flex-1 flex-col">

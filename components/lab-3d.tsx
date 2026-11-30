@@ -13,37 +13,29 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { STATIONS, station, type Status } from "@/lib/brain/stations";
-import type { WorldAgent } from "@/lib/brain/world";
-import { makeWorkbench, type BenchKind } from "./lab-workbenches";
+import { ROOMS, STATIONS, station, type RoomId, type Status } from "@/lib/brain/stations";
+import type { WorldAgent, StationOps } from "@/lib/brain/world";
+import { buildRoom, chiefPlatform, type Kit } from "./station-rooms";
+import { makeChibi, lookFor, poseFor, type Chibi } from "./chibi";
 import { buildSpace, buildShell, lobbyBeams, makeAgentScreen, makeHoloStatus, type ScreenAgent } from "./station-parts";
 
 type Props = {
   agents: WorldAgent[];
   reviews?: number;
+  ops?: StationOps;
   selected: string | null;
   onSelect: (id: string | null) => void;
   onFail: () => void;
 };
 
-// Where each station sits in the room (x, z) and which way a worker faces.
-const LAB: Record<Status, { x: number; z: number; face: number }> = {
-  researching: { x: -10, z: -6, face: Math.PI },
-  thinking: { x: 0, z: -6.5, face: Math.PI },
-  browsing: { x: 10, z: -6, face: Math.PI },
-  coding: { x: -11, z: 1, face: -Math.PI / 2 },
-  idle: { x: 0, z: 1, face: 0 },
-  designing: { x: 11, z: 1, face: Math.PI / 2 },
-  writing: { x: -10, z: 7.5, face: 0 },
-  waiting: { x: 0, z: 8, face: 0 },
-  testing: { x: 10, z: 7.5, face: 0 },
-};
-// Where the robot stands, relative to the station (in front of the machine).
-const STAND: Record<Status, [number, number]> = {
-  researching: [0, 2.2], thinking: [0, 2.6], browsing: [0, 2.4],
-  coding: [2.2, 0], idle: [0, 0], designing: [-2.4, 0],
-  writing: [0, -2.2], waiting: [0, -2.2], testing: [0, -2.4],
-};
+// Rooms sit on a ring around the Station Chief's platform.
+const RING = 12.6;
+function roomSpot(id: RoomId) {
+  const a = (ROOMS[id].angle * Math.PI) / 180;
+  // local +z of a room points at the center; robots face outward (toward the machines)
+  return { x: Math.cos(a) * RING, z: Math.sin(a) * RING, rot: Math.atan2(-Math.cos(a), -Math.sin(a)), face: Math.atan2(Math.cos(a), Math.sin(a)) };
+}
+const roomOf = (status: string) => station(status).room as RoomId;
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -94,27 +86,10 @@ function panelTexture(size = 512, base = "#1a1f33", line = "#262c48", tiles = 4)
   return t;
 }
 
-type Screen = { tex: THREE.CanvasTexture; draw: (t: number) => void };
-
-function textScreen(title: string, sub: string, color: string): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = 512; c.height = 256;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#07060f"; g.fillRect(0, 0, 512, 256);
-  g.strokeStyle = color; g.lineWidth = 6; g.strokeRect(12, 12, 488, 232);
-  g.fillStyle = color; g.font = "bold 54px system-ui, sans-serif"; g.textAlign = "center";
-  g.fillText(title, 256, 120);
-  g.font = "28px system-ui, sans-serif"; g.globalAlpha = 0.8;
-  g.fillText(sub, 256, 175);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 // ---------- the component ----------
-export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail }: Props) {
+export default function Lab3D({ agents, reviews = 0, ops, selected, onSelect, onFail }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const apiRef = useRef<{ update: (a: WorldAgent[], sel: string | null, reviews: number) => void } | null>(null);
+  const apiRef = useRef<{ update: (a: WorldAgent[], sel: string | null, reviews: number, ops?: StationOps) => void } | null>(null);
   const propsRef = useRef({ onSelect, onFail });
   propsRef.current = { onSelect, onFail };
 
@@ -148,9 +123,9 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
 
     const camera = new THREE.PerspectiveCamera(small ? 50 : 40, host.clientWidth / host.clientHeight, 0.1, 400);
     // phones: higher and more top-down so the whole station fits a tall screen
-    if (small) camera.position.set(0, 41, 21); else camera.position.set(0, 17, 23);
+    if (small) camera.position.set(0, 46, 24); else camera.position.set(0, 21, 29);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 2, -1);
+    controls.target.set(0, 1, 0.5);
     controls.enableDamping = true;
     controls.autoRotate = false;
     controls.minDistance = 8;
@@ -207,20 +182,21 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
       l.position.set(x, 5, z);
       scene.add(l);
     }
-    const beams = lobbyBeams(scene, LAB.idle.x, LAB.idle.z, 0x8b5cf6);
+    const beams = lobbyBeams(scene, 0, 0, 0x8b5cf6);
 
-    // ---------- stations ----------
+    // ---------- rooms ----------
     const anim: ((t: number, dt: number) => void)[] = [];
-    const screens: Screen[] = [];
-    const stationLights: Record<string, THREE.PointLight> = {};
+    const kit: Kit = { anim, screens: {} };
+    const roomLights: Partial<Record<RoomId, THREE.PointLight>> = {};
+    const roomLabels: Partial<Record<RoomId, HTMLDivElement>> = {};
 
     function addLabel(text: string, color: string, parent: THREE.Object3D, y: number) {
       const el = document.createElement("div");
       el.textContent = text;
       Object.assign(el.style, {
-        font: "600 10px/1 ui-monospace, monospace", letterSpacing: "0.14em", textTransform: "uppercase",
-        color, padding: "3px 6px", borderRadius: "4px", background: "rgba(5,6,12,0.65)", border: `1px solid ${color}55`,
-        whiteSpace: "nowrap",
+        font: "600 10px/1 var(--font-mono, ui-monospace), monospace", letterSpacing: "0.14em", textTransform: "uppercase",
+        color, padding: "3px 7px", background: "rgba(5,6,18,0.72)", border: `1px solid ${color}66`, whiteSpace: "nowrap",
+        clipPath: "polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%)",
       });
       const o = new CSS2DObject(el);
       o.position.set(0, y, 0);
@@ -228,162 +204,20 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
       return el;
     }
 
-    const stationLabelEls: Partial<Record<Status, HTMLDivElement>> = {};
-    function station3d(key: Status, build: (g: THREE.Group) => void, labelY = 3.4) {
-      const s = LAB[key];
-      const g = new THREE.Group();
-      g.position.set(s.x, 0, s.z);
-      build(g);
-      const col = new THREE.Color(STATIONS[key].color);
-      const light = new THREE.PointLight(col, 0, 9, 1.8);
-      light.position.set(0, 2.6, 0);
+    for (const id of Object.keys(ROOMS) as RoomId[]) {
+      const r = ROOMS[id];
+      const spot = roomSpot(id);
+      const g = buildRoom(id, r.color, kit);
+      g.position.set(spot.x, 0, spot.z);
+      g.rotation.y = spot.rot;
+      const light = new THREE.PointLight(new THREE.Color(r.color), 0, 9, 1.8);
+      light.position.set(0, 3, 0);
       g.add(light);
-      stationLights[key] = light;
-      stationLabelEls[key] = addLabel(`${STATIONS[key].icon} ${STATIONS[key].name}`, STATIONS[key].color, g, labelY);
+      roomLights[id] = light;
+      roomLabels[id] = addLabel(`${r.icon} ${r.name}`, r.color, g, 3.9);
       scene.add(g);
     }
-
-    // Data Archive: server racks with blinking lights
-    station3d("researching", (g) => {
-      const ledMats = [glow(0x38bdf8, 3), glow(0x22c55e, 3), glow(0x38bdf8, 0.2)];
-      for (let r = -1; r <= 1; r++) {
-        const rack = box(1.5, 3.4, 1.2, metalDark, r * 1.7, 1.7, -0.4);
-        g.add(rack);
-        g.add(box(1.36, 3.2, 0.04, glass, r * 1.7, 1.7, 0.22));
-        for (let i = 0; i < 9; i++) {
-          g.add(box(1.2, 0.22, 0.05, metalMid, r * 1.7, 0.4 + i * 0.34, 0.18));
-          const led = box(0.07, 0.05, 0.03, ledMats[(i + r) % 3], r * 1.7 + 0.45, 0.4 + i * 0.34, 0.22);
-          led.castShadow = false;
-          g.add(led);
-        }
-      }
-      bench(g, "research", "#38bdf8", -3.8, 1, Math.PI / 2);
-      anim.push((t) => {
-        ledMats[0].emissiveIntensity = Math.sin(t * 7) > 0 ? 3 : 0.3;
-        ledMats[1].emissiveIntensity = Math.sin(t * 4.3 + 1) > 0.2 ? 3 : 0.3;
-      });
-    });
-
-    // Neural Core: a reactor with spinning rings
-    station3d("thinking", (g) => {
-      g.add(cyl(1.4, 1.6, 0.4, metalMid, 32)).position.y = 0.2;
-      const column = cyl(0.55, 0.55, 3, glass, 32); column.position.y = 1.9; column.castShadow = false; g.add(column);
-      const coreMat = glow(0xa78bfa, 3);
-      const core = cyl(0.28, 0.28, 2.8, coreMat, 16); core.position.y = 1.9; core.castShadow = false; g.add(core);
-      g.add(cyl(0.75, 0.75, 0.25, metalLight, 32)).position.y = 3.5;
-      const rings = [0, 1, 2].map((i) => {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(1 + i * 0.25, 0.04, 8, 64), i === 1 ? glow(0xc4b5fd, 2) : metalLight);
-        ring.position.y = 1.2 + i * 0.7; g.add(ring);
-        return ring;
-      });
-      anim.push((t) => {
-        rings.forEach((r, i) => { r.rotation.x = Math.sin(t * 0.6 + i) * 0.6; r.rotation.y = t * (0.6 + i * 0.3); });
-        coreMat.emissiveIntensity = 2.4 + Math.sin(t * 3) * 0.8;
-      });
-    }, 4.2);
-
-    // Holo Net: a hologram globe
-    station3d("browsing", (g) => {
-      g.add(cyl(0.9, 1.1, 1, metalMid, 32)).position.y = 0.5;
-      g.add(cyl(0.95, 0.95, 0.06, glow(0x22d3ee, 2), 32)).position.y = 1.03;
-      const globe = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(1.1, 2),
-        new THREE.MeshBasicMaterial({ color: 0x22d3ee, wireframe: true, transparent: true, opacity: 0.7, toneMapped: false }),
-      );
-      globe.position.y = 2.4; g.add(globe);
-      const inner = new THREE.Mesh(new THREE.SphereGeometry(0.85, 24, 16), new THREE.MeshBasicMaterial({ color: 0x0e7490, transparent: true, opacity: 0.25 }));
-      inner.position.y = 2.4; g.add(inner);
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.9, 1.4, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.08, side: THREE.DoubleSide }));
-      beam.position.y = 1.7; g.add(beam);
-      anim.push((t) => { globe.rotation.y = t * 0.5; globe.position.y = 2.4 + Math.sin(t * 1.5) * 0.08; });
-    }, 4);
-
-    // Workbenches (Prism's kit): motion every frame, screens ~4x a second
-    function bench(g: THREE.Group, kind: BenchKind, accent: string, x: number, z: number, rotY: number, y = 0) {
-      const b = makeWorkbench(kind, accent);
-      b.group.position.set(x, y, z);
-      b.group.rotation.y = rotY;
-      g.add(b.group);
-      anim.push((t) => b.update(t));
-    }
-
-    station3d("coding", (g) => bench(g, "code", "#4ade80", 0, 0, Math.PI / 2));
-
-    // Docking Bay: charging pads
-    station3d("idle", (g) => {
-      for (let i = -1; i <= 1; i++) {
-        const pad = cyl(0.75, 0.85, 0.1, metalMid, 32); pad.position.set(i * 1.5, 0.05, 0); g.add(pad);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.03, 8, 48), glow(0x94a3b8, 1.5));
-        ring.rotation.x = Math.PI / 2; ring.position.set(i * 1.5, 0.11, 0); g.add(ring);
-      }
-    }, 0.15);
-
-    // Fabricator: machine with a robot arm building something
-    station3d("designing", (g) => {
-      g.add(box(2.6, 0.9, 2.2, metalDark, 0, 0.45, 0));
-      const plateMat = glow(0xf472b6, 1.2);
-      const plate = cyl(0.8, 0.8, 0.05, plateMat, 32); plate.position.y = 0.93; g.add(plate);
-      const part = new THREE.Mesh(new THREE.TorusKnotGeometry(0.32, 0.1, 64, 8), new THREE.MeshStandardMaterial({ color: 0xf9a8d4, metalness: 0.6, roughness: 0.3, emissive: 0xdb2777, emissiveIntensity: 0.4 }));
-      part.position.y = 1.4; part.castShadow = true; g.add(part);
-      // arm
-      const arm = new THREE.Group(); arm.position.set(0.9, 0.9, -0.7); g.add(arm);
-      const base = cyl(0.25, 0.3, 0.3, metalLight); base.position.y = 0.15; arm.add(base);
-      const upper = new THREE.Group(); upper.position.y = 0.3; arm.add(upper);
-      const seg1 = cyl(0.08, 0.1, 1.2, metalLight); seg1.position.y = 0.6; upper.add(seg1);
-      const elbow = new THREE.Group(); elbow.position.y = 1.2; upper.add(elbow);
-      const seg2 = cyl(0.06, 0.08, 0.9, metalLight); seg2.position.y = 0.45; elbow.add(seg2);
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), glow(0xf472b6, 4)); tip.position.y = 0.9; elbow.add(tip);
-      // glass hood
-      const hood = box(2.4, 1.6, 2, glass, 0, 1.75, 0); hood.castShadow = false; g.add(hood);
-      bench(g, "fabricate", "#f472b6", 3.6, 0, -Math.PI / 2);
-      anim.push((t) => {
-        part.rotation.y = t * 0.8; part.rotation.x = t * 0.3;
-        arm.rotation.y = -0.9 + Math.sin(t * 0.9) * 0.5;
-        upper.rotation.z = 0.5 + Math.sin(t * 1.3) * 0.2;
-        elbow.rotation.z = 1.4 + Math.sin(t * 1.7) * 0.25;
-        plateMat.emissiveIntensity = 1 + Math.sin(t * 5) * 0.4;
-      });
-    }, 3.6);
-
-    // Comms Deck: desk + satellite dish
-    station3d("writing", (g) => {
-      bench(g, "write", "#fbbf24", 0, 0, Math.PI);
-      const pole = cyl(0.06, 0.08, 2.6, metalLight); pole.position.set(-2.2, 1.3, 0.4); g.add(pole);
-      const dish = new THREE.Mesh(new THREE.SphereGeometry(0.8, 24, 12, 0, Math.PI * 2, 0, Math.PI / 3.2), new THREE.MeshStandardMaterial({ color: 0xcfd6e6, metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide }));
-      dish.position.set(-2.2, 2.8, 0.4); dish.rotation.x = -Math.PI / 2 + 0.6; dish.castShadow = true; g.add(dish);
-      const feed = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), glow(0xfbbf24, 4)); feed.position.set(-2.2, 3.1, 0.9); g.add(feed);
-      anim.push((t) => { dish.rotation.z = Math.sin(t * 0.4) * 0.6; });
-    }, 3.8);
-
-    // Review Bay: counter, big screen, bell
-    station3d("waiting", (g) => {
-      g.add(box(4.2, 1.1, 1, metalMid, 0, 0.55, 0));
-      g.add(box(4.4, 0.08, 1.2, metalLight, 0, 1.14, 0));
-      const bell = new THREE.Group();
-      bell.add(cyl(0.18, 0.2, 0.05, metalLight)).position.y = 0.03;
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 1, roughness: 0.15 }));
-      dome.position.y = 0.05; dome.castShadow = true; bell.add(dome);
-      bell.position.set(1.4, 1.18, 0.1); g.add(bell);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: textScreen("REVIEW BAY", "Waiting for your OK", "#fb923c"), toneMapped: false }));
-      sign.position.set(0, 0.6, 0.51); g.add(sign);
-      bench(g, "review", "#fb923c", 0, 0, 0, 1.18);
-    }, 4.2);
-
-    // Sim Lab: glass test chamber with a spinning test object
-    station3d("testing", (g) => {
-      g.add(cyl(1.3, 1.4, 0.2, metalMid, 32)).position.y = 0.1;
-      const chamber = cyl(1.1, 1.1, 2.6, glass, 32); chamber.position.y = 1.5; chamber.castShadow = false; g.add(chamber);
-      g.add(cyl(1.2, 1.2, 0.15, metalLight, 32)).position.y = 2.85;
-      const ringMat = glow(0xf87171, 2);
-      const scan = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.025, 8, 48), ringMat); scan.rotation.x = Math.PI / 2; g.add(scan);
-      const cube = box(0.6, 0.6, 0.6, new THREE.MeshStandardMaterial({ color: 0xfca5a5, metalness: 0.4, roughness: 0.3, emissive: 0xdc2626, emissiveIntensity: 0.35 }), 0, 1.5, 0);
-      g.add(cube);
-      bench(g, "test", "#f87171", 3.6, 0, -Math.PI / 2);
-      anim.push((t) => {
-        cube.rotation.set(t * 0.7, t, 0);
-        scan.position.y = 0.4 + (Math.sin(t * 1.4) * 0.5 + 0.5) * 2.2;
-      });
-    });
+    chiefPlatform(scene, accent, kit);
 
     // ---------- wall of live agent screens + station status ----------
     const WALL_R = 16.2, WALL_Y = 5.8;
@@ -409,38 +243,18 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
 
     // ---------- robots ----------
     type Bot = {
-      id: string; group: THREE.Group; visorMat: THREE.MeshStandardMaterial;
-      legs: THREE.Object3D[]; arms: THREE.Object3D[]; head: THREE.Object3D;
+      id: string; group: THREE.Group; chibi: Chibi;
       target: THREE.Vector3; face: number; status: Status; phase: number;
       labelEl: HTMLDivElement; bubbleEl: HTMLDivElement; ring: THREE.Mesh; tagObj: CSS2DObject;
     };
     const bots = new Map<string, Bot>();
 
-    function makeBot(a: WorldAgent): Bot {
-      const hue = hueFor(a.name);
-      const shell = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(hue, 0.18, 0.82), metalness: 0.55, roughness: 0.3 });
-      const trim = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(hue, 0.6, 0.45), metalness: 0.7, roughness: 0.35 });
-      const visorMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color().setHSL(hue, 0.9, 0.6), emissiveIntensity: 2.2, toneMapped: false });
-      const group = new THREE.Group();
-      const body = new THREE.Group(); group.add(body);
-      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.45, 6, 16), shell);
-      torso.position.y = 1.05; torso.castShadow = true; body.add(torso);
-      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.05), visorMat); chest.position.set(0, 1.12, 0.31); body.add(chest);
-      const head = new THREE.Group(); head.position.y = 1.72; body.add(head);
-      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), shell); skull.castShadow = true; head.add(skull);
-      const visor = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.3, 4, 12), visorMat); visor.rotation.z = Math.PI / 2; visor.position.set(0, 0.02, 0.25); head.add(visor);
-      const antenna = cyl(0.015, 0.015, 0.25, trim, 6); antenna.position.y = 0.38; head.add(antenna);
-      const tipBall = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), visorMat); tipBall.position.y = 0.52; head.add(tipBall);
-      const limb = (r: number, h: number, x: number, y: number) => {
-        const pivot = new THREE.Group(); pivot.position.set(x, y, 0);
-        const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, h, 4, 10), trim);
-        m.position.y = -h / 2 - r; m.castShadow = true; pivot.add(m);
-        body.add(pivot);
-        return pivot;
-      };
-      const legs = [limb(0.09, 0.32, -0.14, 0.58), limb(0.09, 0.32, 0.14, 0.58)];
-      const arms = [limb(0.07, 0.38, -0.42, 1.35), limb(0.07, 0.38, 0.42, 1.35)];
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, toneMapped: false }));
+    function makeBot(a: WorldAgent, slot: number): Bot {
+      // a chibi anime-style agent in a techwear hoodie
+      // every crew slot gets its own hairstyle, outfit, accessory and colors
+      const chibi = makeChibi(a.name, lookFor(a.name, slot));
+      const group = chibi.group;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, toneMapped: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; ring.visible = false; group.add(ring);
       group.traverse((o) => { o.userData.agentId = a.id; });
 
@@ -464,42 +278,59 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
       });
       labelEl.textContent = `${a.emoji} ${a.name}`;
       tag.append(bubbleEl, labelEl);
-      const tagObj = new CSS2DObject(tag); tagObj.position.y = 2.45; group.add(tagObj);
+      const tagObj = new CSS2DObject(tag); tagObj.position.y = 2.15; group.add(tagObj);
 
-      group.scale.setScalar(1.35);
-      const spot = LAB.idle;
-      group.position.set(spot.x + rand(-1.5, 1.5), 0, spot.z + rand(-0.5, 0.5));
+      group.scale.setScalar(1.3);
+      const spot = roomSpot("quarters");
+      group.position.set(spot.x * 0.8 + rand(-1, 1), 0, spot.z * 0.8 + rand(-1, 1));
       scene.add(group);
       return {
-        id: a.id, group, visorMat, legs, arms, head, target: group.position.clone(), face: 0,
+        id: a.id, group, chibi, target: group.position.clone(), face: 0,
         status: "idle", phase: rand(0, 6), labelEl, bubbleEl, ring, tagObj,
       };
     }
 
-    function update(list: WorldAgent[], sel: string | null, reviewCount: number) {
+    const tmpV = new THREE.Vector3();
+    function update(list: WorldAgent[], sel: string | null, reviewCount: number, opsData?: StationOps) {
       const seen = new Set<string>();
-      const groups: Partial<Record<Status, WorldAgent[]>> = {};
-      for (const a of list) (groups[(a.status in LAB ? a.status : "idle") as Status] ??= []).push(a);
+      // group agents by the room they go to (the Station Chief stays in the middle)
+      const groups: Partial<Record<RoomId | "chief", WorldAgent[]>> = {};
+      const where = (a: WorldAgent): RoomId | "chief" => (a.isBuilder && a.status !== "waiting" ? "chief" : roomOf(a.status));
+      for (const a of list) (groups[where(a)] ??= []).push(a);
       for (const a of list) {
         seen.add(a.id);
-        const b = bots.get(a.id) ?? makeBot(a);
+        const b = bots.get(a.id) ?? makeBot(a, list.indexOf(a));
         bots.set(a.id, b);
-        const st = (a.status in LAB ? a.status : "idle") as Status;
-        const g = groups[st]!;
+        const st = (a.status in STATIONS ? a.status : "idle") as Status;
+        const room = where(a);
+        const g = groups[room]!;
         const i = g.findIndex((x) => x.id === a.id);
-        const s = LAB[st];
-        const [sx, sz] = STAND[st];
-        // spread side by side along the station's front; crowds stagger into two rows
-        const spread = (i - (g.length - 1) / 2) * 1.6;
-        const back = g.length > 3 && i % 2 ? 1.3 : 0;
-        const away = Math.sign(sx || sz) * back; // step back from the machine
-        const sideways = Math.abs(sx) > 0 ? [away, spread] : [spread, away];
-        b.target.set(s.x + sx + sideways[0], 0, s.z + sz + sideways[1]);
-        b.face = s.face;
+        if (room === "chief") {
+          b.target.set((i - (g.length - 1) / 2) * 1.2, 0, 0.3);
+          b.face = 0;
+        } else if (room === "quarters") {
+          // hang out around the poker table and the bar
+          const spot = roomSpot(room);
+          const seats: [number, number, number][] = [[-0.9, 0.85, Math.PI], [-2.0, -0.3, Math.PI / 2], [0.2, -0.3, -Math.PI / 2], [0.6, -1.15, Math.PI], [1.4, -1.15, Math.PI], [2.2, -1.15, Math.PI], [-0.9, -1.45, 0]];
+          const [lx, lz, lf] = seats[i % seats.length];
+          tmpV.set(lx + (i >= seats.length ? 0.4 : 0), 0, lz).applyAxisAngle(new THREE.Vector3(0, 1, 0), spot.rot);
+          b.target.set(spot.x + tmpV.x, 0, spot.z + tmpV.z);
+          b.face = spot.rot + lf;
+        } else {
+          const spot = roomSpot(room);
+          // a row in front of the machines; crowds make a second row
+          const perRow = 3;
+          const row = Math.floor(i / perRow);
+          const inRow = Math.min(perRow, g.length - row * perRow);
+          const col = i % perRow;
+          tmpV.set((col - (inRow - 1) / 2) * 1.35, 0, 1.3 + row * 1.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), spot.rot);
+          b.target.set(spot.x + tmpV.x, 0, spot.z + tmpV.z);
+          b.face = spot.face;
+        }
         b.status = st;
-        b.labelEl.textContent = `${a.emoji} ${a.name} · LV${a.level ?? 1}`;
+        b.labelEl.textContent = `${a.emoji} ${a.name} · LV${a.level ?? 1}${room === "chief" ? " · CHIEF" : ""}`;
         b.bubbleEl.textContent = a.detail || station(st).verb;
-        b.bubbleEl.style.borderLeftColor = station(st).color;
+        b.bubbleEl.style.borderLeftColor = room === "chief" ? "#8b5cf6" : station(st).color;
         // bubbles only when there's room (or for the robot you tapped)
         const roomy = g.length <= 2 || sel === a.id;
         b.bubbleEl.style.display = st !== "idle" && roomy ? "block" : "none";
@@ -507,7 +338,7 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
         // crowded spots: smaller tags on two heights so names don't pile up
         const crowded = g.length > 2;
         b.labelEl.style.fontSize = crowded ? "9px" : "11px";
-        b.tagObj.position.y = crowded && i % 2 ? 2.95 : 2.45;
+        b.tagObj.position.y = crowded && i % 2 ? 2.6 : 2.15;
       }
       for (const [id, b] of bots) if (!seen.has(id)) { scene.remove(b.group); bots.delete(id); }
 
@@ -522,7 +353,7 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
           agentScreens.set(a.id, sc);
           wallChanged = true;
         }
-        const st = (a.status in LAB ? a.status : "idle") as Status;
+        const st = (a.status in STATIONS ? a.status : "idle") as Status;
         const info = station(st);
         const data: ScreenAgent = {
           name: a.name, emoji: a.emoji, role: a.role, verb: info.verb, station: STATIONS[st].name, color: info.color,
@@ -534,12 +365,21 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
       if (wallChanged) placeWall(list.map((a) => a.id));
       for (const [id, sc] of agentScreens) sc.group.position.y = WALL_Y + (sel === id ? 0.3 : 0);
       const crew = list.filter((a) => !a.isBuilder);
-      holo.draw({ working: crew.filter((a) => a.status !== "idle" && a.status in LAB).length, total: crew.length, reviews: reviewCount });
-      const busy = new Set(list.map((a) => a.status));
-      for (const k of Object.keys(LAB) as Status[]) {
-        stationLights[k].intensity = busy.has(k) && k !== "idle" ? 14 : 0;
-        const el = stationLabelEls[k];
-        if (el) el.style.opacity = busy.has(k) ? "1" : "0.55";
+      holo.draw({ working: crew.filter((a) => a.status !== "idle" && a.status in STATIONS).length, total: crew.length, reviews: reviewCount });
+      const busy = new Set(list.filter((a) => where(a) !== "chief").map((a) => roomOf(a.status)));
+      for (const k of Object.keys(ROOMS) as RoomId[]) {
+        roomLights[k]!.intensity = busy.has(k) && k !== "quarters" ? 14 : 0;
+        const el = roomLabels[k];
+        if (el) el.style.opacity = busy.has(k) ? "1" : "0.6";
+      }
+      // room screens show live station numbers
+      if (opsData) {
+        const o = opsData;
+        kit.screens.factory?.draw("Businesses", o.businesses.length ? o.businesses.map((b) => `${b.name}  ${b.profit30}`) : ["No businesses yet"], `${o.businesses.length}`);
+        kit.screens.treasury?.draw("This month", [`In   ${o.monthIn}`, `Out  ${o.monthOut}`], o.monthProfit);
+        kit.screens.comms?.draw("Inbox", [`${o.inboxDrafted} drafts ready`], `${o.inboxNew} new`);
+        kit.screens.publishing?.draw("Queue", o.nextPosts.length ? o.nextPosts : ["Nothing scheduled"], `${o.queued}`);
+        kit.screens.war?.draw("Verdicts", [`Keep ${o.verdicts.keep} · Watch ${o.verdicts.watch}`, `Pivot ${o.verdicts.pivot} · Open plans ${o.plans}`]);
       }
     }
     apiRef.current = { update };
@@ -574,7 +414,6 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
     // ---------- loop ----------
     const clock = new THREE.Clock();
     let raf = 0;
-    let screenTick = 0;
     const tmp = new THREE.Vector3();
     const loop = () => {
       const dt = Math.min(clock.getDelta(), 0.05);
@@ -583,8 +422,6 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
       space.update(t);
       beams.update(t);
       holo.update(t, camera);
-      screenTick += dt;
-      if (screenTick > 0.25) { screenTick = 0; for (const s of screens) s.draw(t); }
 
       for (const b of bots.values()) {
         const p = b.group.position;
@@ -597,32 +434,15 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
           p.addScaledVector(tmp, step);
           const want = Math.atan2(tmp.x, tmp.z);
           b.group.rotation.y += Math.atan2(Math.sin(want - b.group.rotation.y), Math.cos(want - b.group.rotation.y)) * Math.min(1, dt * 10);
-          const s = Math.sin(t * 10 + b.phase);
-          b.legs[0].rotation.x = s * 0.6; b.legs[1].rotation.x = -s * 0.6;
-          b.arms[0].rotation.x = -s * 0.5; b.arms[1].rotation.x = s * 0.5;
-          b.group.children[0].position.y = Math.abs(Math.cos(t * 10 + b.phase)) * 0.05;
+          b.chibi.animate("walk", t, dt, b.phase);
         } else {
           b.group.rotation.y += Math.atan2(Math.sin(b.face - b.group.rotation.y), Math.cos(b.face - b.group.rotation.y)) * Math.min(1, dt * 6);
-          b.legs[0].rotation.x *= 0.85; b.legs[1].rotation.x *= 0.85;
-          const working = b.status !== "idle" && b.status !== "waiting";
-          if (working) {
-            // busy hands (typing, building, testing)
-            b.arms[0].rotation.x = -0.9 + Math.sin(t * 14 + b.phase) * 0.12;
-            b.arms[1].rotation.x = -0.9 + Math.sin(t * 14 + b.phase + 1.5) * 0.12;
-            b.head.rotation.x = 0.15 + Math.sin(t * 1.3 + b.phase) * 0.05;
-          } else if (b.status === "waiting") {
-            // one hand up: "ready for review"
-            b.arms[1].rotation.x = -2.6 + Math.sin(t * 4 + b.phase) * 0.15;
-            b.arms[0].rotation.x *= 0.85;
-            b.head.rotation.x = -0.1;
-          } else {
-            b.arms[0].rotation.x *= 0.85; b.arms[1].rotation.x *= 0.85;
-            b.head.rotation.y = Math.sin(t * 0.5 + b.phase) * 0.4;
-          }
-          b.group.children[0].position.y = Math.sin(t * 2 + b.phase) * 0.02;
+          b.chibi.animate(poseFor(b.status), t, dt, b.phase);
         }
-        b.visorMat.emissiveIntensity = b.status === "idle" ? 1.2 : 2.2 + Math.sin(t * 6 + b.phase) * 0.6;
         b.ring.rotation.z = t;
+        // stand on the Station Chief's platform when in the middle
+        const wantY = Math.hypot(p.x, p.z) < 2.1 ? 0.4 : 0;
+        p.y += (wantY - p.y) * Math.min(1, dt * 8);
       }
 
       controls.update();
@@ -652,8 +472,8 @@ export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail 
   }, []);
 
   useEffect(() => {
-    apiRef.current?.update(agents, selected, reviews);
-  }, [agents, selected, reviews]);
+    apiRef.current?.update(agents, selected, reviews, ops);
+  }, [agents, selected, reviews, ops]);
 
   return <div ref={hostRef} className="absolute inset-0 touch-none" />;
 }

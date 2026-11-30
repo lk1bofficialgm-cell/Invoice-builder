@@ -6,6 +6,7 @@ import { githubConfigured } from "@/lib/github";
 import { supportsFallback } from "@/lib/models";
 import { toolsFor, toApiTools, runTool } from "./tools";
 import { setStatus } from "./presence";
+import { think } from "./ops";
 
 export function apiConfigured() {
   return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
@@ -25,6 +26,9 @@ const TOOL_STATUS: Record<string, string> = {
 };
 
 type Msg = Anthropic.Beta.BetaMessageParam;
+
+/** Models that rejected the thinking setting (we skip it for them). */
+const noThinking = new Set<string>();
 
 export type Snapshot = {
   model: string;
@@ -226,25 +230,52 @@ export async function* runAgent(opts: {
         betas: betasFor(snap.model, snap.mcpServers.length > 0),
         ...(snap.mcpServers.length ? { mcp_servers: snap.mcpServers } : {}),
         ...(supportsFallback(snap.model) ? { fallbacks: "default" as const } : {}),
+        // Summarized thinking so the owner can watch the agent think live
+        ...(noThinking.has(snap.model) ? {} : { thinking: { type: "adaptive" as const, display: "summarized" as const } }),
       });
 
       let startedText = false;
+      let thoughtBuf = "";
+      let replyBuf = "";
+      let lastFlush = Date.now();
+      // Save thinking in chunks as it streams, so the feed updates in real time
+      const flush = async (force = false) => {
+        if (!thoughtBuf.trim() || (!force && thoughtBuf.length < 280 && Date.now() - lastFlush < 1500)) return;
+        await think(agent.id, thoughtBuf, "thought");
+        thoughtBuf = "";
+        lastFlush = Date.now();
+      };
       for await (const ev of stream) {
         if (ev.type === "content_block_start") {
           const b = ev.content_block;
           if (b.type === "tool_use" || b.type === "server_tool_use" || b.type === "mcp_tool_use") {
             yield { type: "tool", name: b.name };
+            await think(agent.id, `Using ${b.name}`, "tool");
             await setStatus(agent.id, TOOL_STATUS[b.name] ?? "thinking", `Using ${b.name}`);
           } else if (b.type === "text" && (startedText || step > 0)) {
             yield { type: "text", text: "\n\n" };
           }
+        } else if (ev.type === "content_block_delta" && ev.delta.type === "thinking_delta") {
+          thoughtBuf += ev.delta.thinking;
+          await flush();
+        } else if (ev.type === "content_block_stop") {
+          await flush(true);
         } else if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
           startedText = true;
+          replyBuf += ev.delta.text;
           yield { type: "text", text: ev.delta.text };
         }
       }
+      await flush(true);
+      if (replyBuf.trim()) await think(agent.id, replyBuf.trim().slice(0, 600), "reply");
       message = await stream.finalMessage();
     } catch (e) {
+      // Some models can't show thinking: remember that and try again without it
+      if (!noThinking.has(snap.model) && e instanceof Anthropic.BadRequestError && /thinking/i.test(e.message)) {
+        noThinking.add(snap.model);
+        step--;
+        continue;
+      }
       const msg =
         e instanceof Anthropic.AuthenticationError
           ? "Claude API key is missing or invalid. Set ANTHROPIC_API_KEY."

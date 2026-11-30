@@ -14,6 +14,7 @@ import { askAgent, agentBrief, apiConfigured } from "@/lib/brain/run";
 import { setStatus } from "@/lib/brain/presence";
 import { submitReview } from "@/lib/brain/reviews";
 import { getLearning, repairLearning } from "@/lib/brain/learning";
+import { think, logMoney, toCents, money, bankFor, businessByName, businessStats, stationReport, treasury } from "@/lib/brain/ops";
 import { STATUSES, station } from "@/lib/brain/stations";
 import { MEMORY_KINDS, MODELS, EFFORTS } from "@/lib/models";
 import { getProject, saveFile, isTextMime, cleanPath } from "@/lib/files";
@@ -31,6 +32,25 @@ const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
   ...(required.length ? { required } : {}),
 });
 const s = (description: string, extra: Record<string, unknown> = {}) => ({ type: "string", description, ...extra });
+
+const OPS_TOOLS = [
+  { name: "think", description: "Post a thought to the agent's live thinking feed (the owner watches it in real time). Use it often: what you're considering, your plan, why you chose something.", inputSchema: obj({ agent: s("Agent name"), text: s("The thought, in plain words"), kind: s("Kind", { enum: ["thought", "plan", "decision"] }) }, ["agent", "text"]) },
+  { name: "station_report", description: "One-screen overview for the Station Chief: who is idle, reviews waiting, messages to answer, posts due, business verdicts, money. Use it to decide who should work on what next.", inputSchema: obj({}) },
+  { name: "list_businesses", description: "Businesses the crew runs (each is a Factory room), with 30-day income/costs, crew and the War Room verdict.", inputSchema: obj({}) },
+  { name: "add_business", description: "Start tracking a new business (e.g. an online shop or a freelance service).", inputSchema: obj({ name: s("Name"), kind: s("e.g. 'Etsy shop', 'Fiverr service', 'Game assets'"), description: s("What it sells and to whom"), url: s("Link, if any"), crew: s("Comma-separated agent names who work on it; they share its money") }, ["name"]) },
+  { name: "update_business", description: "Change a business: status (active/paused/stopped), crew, description or link.", inputSchema: obj({ name: s("Business name"), status: s("Status", { enum: ["active", "paused", "stopped"] }), crew: s("Comma-separated agent names (replaces the crew)"), description: s("Description"), url: s("Link") }, ["name"]) },
+  { name: "log_money", description: "Record real money in or out. Positive = income, negative = cost. Income/costs of a business are split into the bank accounts of its crew; with agent set, it all goes to that agent. Only log real numbers, never estimates.", inputSchema: obj({ amount: s("Dollars, e.g. '24.99' or '-12'"), business: s("Business name (optional)"), agent: s("Agent to credit directly (optional)"), category: s("e.g. sales, ads, fees, subscription"), note: s("What it was"), monthly: { type: "boolean", description: "A cost that repeats every month (subscriptions)" }, date: s("ISO date if not today") }, ["amount"]) },
+  { name: "bank_statement", description: "An agent's bank balance and recent statement.", inputSchema: obj({ agent: s("Agent name") }, ["agent"]) },
+  { name: "add_message", description: "Put a message that needs an answer into the Comms Lab inbox (e.g. an email or shop message you read with a connector).", inputSchema: obj({ channel: s("Where it came from", { enum: ["email", "etsy", "tiktok", "fiverr", "other"] }), sender: s("Who sent it"), subject: s("Subject"), body: s("The message"), business: s("Business it's about (optional)") }, ["body"]) },
+  { name: "list_messages", description: "Messages in the Comms Lab inbox.", inputSchema: obj({ status: s("Filter", { enum: ["new", "drafted", "done", "ignored"] }) }) },
+  { name: "draft_reply", description: "Write a reply draft for an inbox message. The owner reads it and sends it; you never send it yourself.", inputSchema: obj({ message_id: s("Message id"), agent: s("Agent writing it"), draft: s("The reply") }, ["message_id", "agent", "draft"]) },
+  { name: "schedule_post", description: "Add content to the Publishing Bay schedule (a TikTok, product listing, video, blog post...). The owner posts it; mark_posted when done.", inputSchema: obj({ title: s("Title"), channel: s("Where", { enum: ["tiktok", "etsy", "youtube", "instagram", "blog", "other"] }), caption: s("Caption or text"), when: s("ISO date-time to post (optional)"), file: s("Path of a file in the 'Publishing' project (optional)"), business: s("Business (optional)"), agent: s("Agent who made it") }, ["title"]) },
+  { name: "list_posts", description: "The publishing schedule.", inputSchema: obj({}) },
+  { name: "mark_posted", description: "Mark a scheduled post as posted.", inputSchema: obj({ post_id: s("Post id") }, ["post_id"]) },
+  { name: "war_room", description: "What's working and what isn't: each business's verdict (keep / watch / pivot / new) from real money, plus open plans.", inputSchema: obj({}) },
+  { name: "add_plan", description: "Put a call on the War Room board: keep, watch, pivot (stop and switch), or start (a new idea). Explain why with numbers.", inputSchema: obj({ verdict: s("Call", { enum: ["keep", "watch", "pivot", "start"] }), title: s("Short title"), note: s("Why, with numbers"), business: s("Business (optional)"), agent: s("Agent making the call") }, ["verdict", "title"]) },
+  { name: "search_archives", description: "Search everything ever saved: memories, thoughts, activity, reviews, plans, messages.", inputSchema: obj({ query: s("Words to look for") }, ["query"]) },
+];
 
 const TOOLS = [
   // --- agents ---
@@ -227,12 +247,15 @@ const INSTRUCTIONS = `This is the owner's Brain: a sci-fi command base of AI age
 
 How to work as an agent:
 1. become_agent to load who they are and what they remember. Then act as that agent.
-2. set_status every time the agent moves to a new kind of step (researching, coding, designing, writing, testing...). Be specific in detail. The owner is watching the base live.
+2. set_status every time the agent moves to a new kind of step. Be specific in detail. The owner is watching the station live: status moves the agent to a room (Research Lab, Factory, Workshop, Comms Lab, Publishing Bay, War Room, Treasury, Archives, Review Bay, Quarters).
+2b. Use think often to post what the agent is considering and deciding. The owner reads the thinking feed in real time.
 3. Save the agent's work with save_file into a project folder.
 4. When something is ready for the owner, submit_for_review, then check_review. If it's sent back, the feedback is already saved as a lesson; redo the work and resubmit.
 5. Use remember when the owner teaches or corrects something.
 6. When an agent works out a repeatable way to do something (or the owner teaches a process), capture it with create_skill. After the owner approves it, run install_skills and write the files so the skill is live in Claude Code. Tell the owner they can download it from the app's Skills page to add it to claude.ai.
 7. When done, set_status to idle.
+
+The station runs businesses. station_report gives the overview (the Builder is the Station Chief: keep idle agents busy). Research Lab: find what sells and why, then make an original version (never copy someone's design, photos or text). Factory: make products. Treasury: log_money with real numbers only; business money is split into the crew's bank accounts. Comms Lab: add_message + draft_reply (never send for the owner). Publishing Bay: schedule_post. War Room: war_room + add_plan. Archives: search_archives.
 
 Connectors: list_connections shows connectors saved in the app with the command to add each to Claude Code (ask the owner before running it). add_connection saves one of your connectors into the app.`;
 
@@ -402,6 +425,125 @@ async function callTool(name: string, a: Args): Promise<string> {
         await sleep(3000);
       }
     }
+    case "think": {
+      const agent = await agentByName(a.agent);
+      await think(agent.id, String(a.text ?? ""), pickEnum(a.kind, ["thought", "plan", "decision"] as const) ?? "thought");
+      return "Posted to the thinking feed.";
+    }
+    case "station_report": {
+      const r = await stationReport();
+      const lines = [
+        `Idle agents: ${r.idle.map((x) => x.name).join(", ") || "none"}`,
+        `Reviews waiting: ${r.pending} · Messages new: ${r.inboxNew}, drafted: ${r.inboxDrafted} · Posts queued: ${r.posts.length}${r.overdue.length ? ` (${r.overdue.length} overdue)` : ""}`,
+        `Treasury: this month ${money(r.treasury.month.income)} in, ${money(r.treasury.month.costs)} out, profit ${money(r.treasury.month.profit)} · all time profit ${money(r.treasury.profit)}`,
+        r.biz.length ? "Businesses:\n" + r.biz.map((b) => `- ${b.name} [${b.verdict.toUpperCase()}] ${b.why} Crew: ${b.crew.map((c) => c.name).join(", ") || "none"}`).join("\n") : "Businesses: none yet (add_business).",
+        r.plans.length ? "Open War Room plans:\n" + r.plans.map((p) => `- ${p.verdict.toUpperCase()}: ${p.title}`).join("\n") : "",
+      ];
+      return lines.filter(Boolean).join("\n");
+    }
+    case "list_businesses": {
+      const b = await businessStats();
+      return b.length ? b.map((x) => `${x.name} (${x.kind || "business"}, ${x.status}) — 30d: ${money(x.income30)} in, ${money(x.costs30)} out · all time ${money(x.total)} · ${x.verdict.toUpperCase()}: ${x.why} · crew: ${x.crew.map((c) => c.name).join(", ") || "none"}`).join("\n") : "No businesses yet.";
+    }
+    case "add_business":
+    case "update_business": {
+      const crewNames = a.crew ? String(a.crew).split(",").map((x) => x.trim()).filter(Boolean) : null;
+      const crew = crewNames ? await Promise.all(crewNames.map((n) => agentByName(n))) : null;
+      const data = {
+        ...(a.kind !== undefined ? { kind: String(a.kind) } : {}),
+        ...(a.description !== undefined ? { description: String(a.description) } : {}),
+        ...(a.url !== undefined ? { url: String(a.url) } : {}),
+        ...(pickEnum(a.status, ["active", "paused", "stopped"] as const) ? { status: a.status } : {}),
+      };
+      if (name === "add_business") {
+        const b = await prisma.business.create({ data: { name: String(a.name).trim(), ...data, ...(crew ? { crew: { connect: crew.map((c) => ({ id: c.id })) } } : {}) } });
+        return `Business "${b.name}" added. It has its own Factory room now.`;
+      }
+      const b = await businessByName(String(a.name));
+      await prisma.business.update({ where: { id: b.id }, data: { ...data, ...(crew ? { crew: { set: crew.map((c) => ({ id: c.id })) } } : {}) } });
+      return `Updated "${b.name}".`;
+    }
+    case "log_money": {
+      const biz = a.business ? await businessByName(String(a.business)) : null;
+      const ag = a.agent ? await agentByName(a.agent) : null;
+      const { entry, paid } = await logMoney({
+        amountCents: toCents(a.amount), businessId: biz?.id, agentId: ag?.id,
+        category: a.category ? String(a.category) : undefined, note: a.note ? String(a.note) : undefined,
+        monthly: a.monthly === true, at: a.date ? new Date(String(a.date)) : undefined,
+      });
+      return `Logged ${money(entry.amountCents)}${biz ? ` for ${biz.name}` : ""}.${paid.length ? ` Paid into ${paid.length} bank account(s).` : entry.monthly ? " Counted as a monthly station cost." : " Station money (no crew to pay)."}`;
+    }
+    case "bank_statement": {
+      const ag = await agentByName(a.agent);
+      const b = await bankFor(ag.id, 15);
+      return `${ag.name}: balance ${money(b.balance)} (earned ${money(b.earned)} total)\n` + (b.txns.map((t) => `${t.at.toISOString().slice(0, 10)}  ${money(t.amountCents)}  ${t.note}`).join("\n") || "No transactions yet.");
+    }
+    case "add_message": {
+      const biz = a.business ? await businessByName(String(a.business)) : null;
+      const m = await prisma.inboxMessage.create({ data: { channel: pickEnum(a.channel, ["email", "etsy", "tiktok", "fiverr", "other"] as const) ?? "other", sender: String(a.sender ?? ""), subject: String(a.subject ?? ""), body: String(a.body), businessId: biz?.id } });
+      return `Added to the inbox (message_id: ${m.id}). Draft a reply with draft_reply.`;
+    }
+    case "list_messages": {
+      const st = pickEnum(a.status, ["new", "drafted", "done", "ignored"] as const);
+      const rows = await prisma.inboxMessage.findMany({ where: st ? { status: st } : { status: { in: ["new", "drafted"] } }, orderBy: { receivedAt: "desc" }, take: 30 });
+      return rows.map((m) => `[${m.id}] ${m.status.toUpperCase()} ${m.channel} from ${m.sender || "?"}: ${m.subject || m.body.slice(0, 80)}`).join("\n") || "Inbox is empty.";
+    }
+    case "draft_reply": {
+      const ag = await agentByName(a.agent);
+      await prisma.inboxMessage.update({ where: { id: String(a.message_id) }, data: { draft: String(a.draft), agentId: ag.id, status: "drafted" } });
+      await think(ag.id, `Drafted a reply to message ${a.message_id}`, "decision");
+      return "Draft saved. The owner will review and send it.";
+    }
+    case "schedule_post": {
+      const biz = a.business ? await businessByName(String(a.business)) : null;
+      const ag = a.agent ? await agentByName(a.agent) : null;
+      const when = a.when ? new Date(String(a.when)) : null;
+      const p = await prisma.post.create({ data: { title: String(a.title), channel: String(a.channel ?? "other"), caption: String(a.caption ?? ""), filePath: String(a.file ?? ""), scheduledAt: when, status: when ? "scheduled" : "draft", businessId: biz?.id, agentId: ag?.id } });
+      return `Added to the Publishing Bay (post_id: ${p.id})${when ? ` for ${when.toISOString()}` : " as a draft"}.`;
+    }
+    case "list_posts": {
+      const rows = await prisma.post.findMany({ where: { status: { not: "posted" } }, orderBy: [{ scheduledAt: "asc" }, { createdAt: "asc" }], take: 40 });
+      return rows.map((p) => `[${p.id}] ${p.status.toUpperCase()} ${p.channel} ${p.scheduledAt ? p.scheduledAt.toISOString().slice(0, 16) : "(no date)"} — ${p.title}`).join("\n") || "Nothing scheduled.";
+    }
+    case "mark_posted": {
+      await prisma.post.update({ where: { id: String(a.post_id) }, data: { status: "posted" } });
+      return "Marked as posted.";
+    }
+    case "war_room": {
+      const [b, plans] = await Promise.all([businessStats(), prisma.plan.findMany({ where: { status: "open" }, include: { agent: true }, orderBy: { createdAt: "desc" }, take: 20 })]);
+      return [
+        b.length ? b.map((x) => `${x.verdict.toUpperCase()} — ${x.name}: ${x.why}`).join("\n") : "No businesses yet.",
+        plans.length ? "Open plans:\n" + plans.map((p) => `- [${p.verdict}] ${p.title}${p.note ? `: ${p.note}` : ""}${p.agent ? ` (${p.agent.name})` : ""}`).join("\n") : "No open plans.",
+      ].join("\n\n");
+    }
+    case "add_plan": {
+      const biz = a.business ? await businessByName(String(a.business)) : null;
+      const ag = a.agent ? await agentByName(a.agent) : null;
+      const verdict = pickEnum(a.verdict, ["keep", "watch", "pivot", "start"] as const) ?? "watch";
+      await prisma.plan.create({ data: { verdict, title: String(a.title), note: String(a.note ?? ""), businessId: biz?.id, agentId: ag?.id } });
+      if (ag) await think(ag.id, `War Room call: ${verdict.toUpperCase()} — ${a.title}`, "decision");
+      return "On the War Room board.";
+    }
+    case "search_archives": {
+      const q = String(a.query ?? "").trim();
+      const where = { contains: q, mode: "insensitive" as const };
+      const [mem, th, act, rev, pl] = await Promise.all([
+        prisma.memory.findMany({ where: { content: where }, include: { agent: true }, take: 15, orderBy: { createdAt: "desc" } }),
+        prisma.thought.findMany({ where: { text: where }, include: { agent: true }, take: 10, orderBy: { createdAt: "desc" } }),
+        prisma.activity.findMany({ where: { text: where }, include: { agent: true }, take: 10, orderBy: { createdAt: "desc" } }),
+        prisma.review.findMany({ where: { OR: [{ title: where }, { feedback: where }, { summary: where }] }, include: { agent: true }, take: 10, orderBy: { createdAt: "desc" } }),
+        prisma.plan.findMany({ where: { OR: [{ title: where }, { note: where }] }, take: 10, orderBy: { createdAt: "desc" } }),
+      ]);
+      const d = (x: Date) => x.toISOString().slice(0, 10);
+      const out = [
+        ...mem.map((m) => `${d(m.createdAt)} MEMORY (${m.agent?.name ?? "shared"}): ${m.content}`),
+        ...th.map((t) => `${d(t.createdAt)} THOUGHT (${t.agent.name}): ${t.text.slice(0, 200)}`),
+        ...act.map((t) => `${d(t.createdAt)} ACTIVITY (${t.agent.name}): ${t.text}`),
+        ...rev.map((r) => `${d(r.createdAt)} REVIEW ${r.status} (${r.agent.name}): ${r.title}${r.feedback ? ` — ${r.feedback}` : ""}`),
+        ...pl.map((p) => `${d(p.createdAt)} PLAN [${p.verdict}]: ${p.title} ${p.note}`),
+      ];
+      return out.join("\n") || `Nothing found for "${q}".`;
+    }
     case "learning_report": {
       const fixed = a.repair === true ? await repairLearning() : 0;
       const { agents, system } = await getLearning();
@@ -520,7 +662,7 @@ async function handle(msg: RpcRequest) {
     case "ping":
       return reply({});
     case "tools/list":
-      return reply({ tools: TOOLS });
+      return reply({ tools: [...TOOLS, ...OPS_TOOLS] });
     case "tools/call":
       try {
         return reply({ content: [{ type: "text", text: await callTool(msg.params?.name, msg.params?.arguments ?? {}) }] });

@@ -7,6 +7,8 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { updateAgent, deleteAgent, setLinks } from "@/lib/actions";
 import { getLearning } from "@/lib/brain/learning";
 import { LevelCard } from "@/components/level-card";
+import { ThoughtFeed } from "@/components/thought-feed";
+import { bankFor, money } from "@/lib/brain/ops";
 
 export default async function TrainAgentPage({ params }: { params: { id: string } }) {
   const agent = await prisma.agent.findUnique({
@@ -18,7 +20,8 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
     prisma.connection.findMany({ orderBy: { name: "asc" } }),
     prisma.agent.findMany({ where: { id: { not: agent.id } }, orderBy: { name: "asc" } }),
   ]);
-  const learning = (await getLearning()).agents.find((l) => l.agentId === agent.id);
+  const [learningAll, bank] = await Promise.all([getLearning(), bankFor(agent.id, 25)]);
+  const learning = learningAll.agents.find((l) => l.agentId === agent.id);
   const hasConn = new Set(agent.connections.map((c) => c.id));
   const hasMate = new Set(agent.teammates.map((t) => t.id));
 
@@ -33,7 +36,31 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
         <Link href={`/agents/${agent.id}/chat`} className="btn-primary">Open chat</Link>
       </div>
 
+      <ThoughtFeed agentId={agent.id} name={agent.name} />
+
       {learning && <LevelCard l={learning} />}
+
+      <section className="card p-5" id="bank">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <div className="eyebrow">Bank account</div>
+            <div className="font-display text-3xl font-bold" style={{ color: bank.balance > 0 ? "#4ade80" : bank.balance < 0 ? "#ff4d6d" : "#fff" }}>{money(bank.balance)}</div>
+          </div>
+          <div className="text-right font-mono text-xs text-zinc-400">Earned all time<br /><span className="text-sm text-emerald-300">{money(bank.earned)}</span></div>
+        </div>
+        <p className="mt-1 text-sm text-zinc-400">Its share of what its businesses make, minus its share of their costs. Set its businesses in the <Link href="/factory" className="accent-text underline">Factory</Link>.</p>
+        {bank.txns.length > 0 && (
+          <ul className="mt-3 divide-y divide-zinc-800/70 text-sm">
+            {bank.txns.map((t) => (
+              <li key={t.id} className="flex gap-3 py-1.5">
+                <span className="w-24 font-mono text-xs text-zinc-500">{t.at.toISOString().slice(0, 10)}</span>
+                <span className="min-w-0 flex-1 truncate text-zinc-300">{t.note}</span>
+                <span className="font-mono" style={{ color: t.amountCents > 0 ? "#4ade80" : "#ff8fa3" }}>{money(t.amountCents)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="card p-6">
         <h2 className="mb-1 font-semibold">🧠 Memories ({agent.memories.length})</h2>

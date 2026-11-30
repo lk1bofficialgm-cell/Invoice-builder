@@ -17,33 +17,39 @@ model AppSettings {
 }
 
 model Agent {
-  id           String         @id @default(cuid())
-  name         String         @unique
-  emoji        String         @default("🤖")
-  role         String         @default("")
-  instructions String         @default("")
-  model        String         @default("claude-haiku-5-5")
-  effort       String         @default("medium")
-  isBuilder    Boolean        @default(false)
+  id              String         @id @default(cuid())
+  name            String         @unique
+  emoji           String         @default("🤖")
+  role            String         @default("")
+  instructions    String         @default("")
+  model           String         @default("claude-haiku-5-5")
+  effort          String         @default("medium")
+  isBuilder       Boolean        @default(false)
   // What the agent is doing right now (shown in the command base)
-  status       String         @default("idle")
-  statusDetail String         @default("")
-  statusAt     DateTime       @default(now())
+  status          String         @default("idle")
+  statusDetail    String         @default("")
+  statusAt        DateTime       @default(now())
   // Learning: level is earned only from real learning (lessons, approved work, skills)
-  level        Int            @default(1)
-  recallCount  Int            @default(0) // times its memory was loaded into a run
-  lastRecallAt DateTime?
-  memories     Memory[]
-  activities   Activity[]
-  files        ProjectFile[]
-  reviews      Review[]
-  skills       Skill[]
-  chats        Conversation[]
-  connections  Connection[]   @relation("AgentConnections")
-  teammates    Agent[]        @relation("Teammates")
-  teammateOf   Agent[]        @relation("Teammates")
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  level           Int            @default(1)
+  recallCount     Int            @default(0) // times its memory was loaded into a run
+  lastRecallAt    DateTime?
+  memories        Memory[]
+  activities      Activity[]
+  files           ProjectFile[]
+  reviews         Review[]
+  skills          Skill[]
+  chats           Conversation[]
+  connections     Connection[]   @relation("AgentConnections")
+  teammates       Agent[]        @relation("Teammates")
+  teammateOf      Agent[]        @relation("Teammates")
+  messagesDrafted InboxMessage[]
+  posts           Post[]
+  plans           Plan[]
+  bank            BankTxn[]
+  thoughts        Thought[]
+  businesses      Business[]     @relation("BusinessCrew")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 }
 
 // A memory belongs to one agent. agentId = null means a shared "brain" memory
@@ -129,20 +135,20 @@ model ProjectFile {
 
 // Work an agent hands in for the owner to approve or send back.
 model Review {
-  id         String    @id @default(cuid())
-  agentId    String
-  agent      Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  projectId  String?
-  project    Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  skillId    String?
-  skill      Skill?    @relation(fields: [skillId], references: [id], onDelete: Cascade)
-  title      String
-  summary    String    @default("")
-  filePaths  String[]
-  status     String    @default("pending") // pending | approved | rejected
-  feedback   String    @default("")
-  createdAt  DateTime  @default(now())
-  decidedAt  DateTime?
+  id        String    @id @default(cuid())
+  agentId   String
+  agent     Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  projectId String?
+  project   Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  skillId   String?
+  skill     Skill?    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  title     String
+  summary   String    @default("")
+  filePaths String[]
+  status    String    @default("pending") // pending | approved | rejected
+  feedback  String    @default("")
+  createdAt DateTime  @default(now())
+  decidedAt DateTime?
 }
 
 // A Claude skill (SKILL.md) an agent wrote from what it learned.
@@ -150,8 +156,8 @@ model Review {
 model Skill {
   id           String   @id @default(cuid())
   name         String   @unique // kebab-case, becomes the folder name
-  description  String   // when Claude should use it
-  instructions String   // the SKILL.md body
+  description  String // when Claude should use it
+  instructions String // the SKILL.md body
   extraFiles   Json     @default("{}") // optional extra files: { "path": "text" }
   status       String   @default("draft") // draft | approved
   version      Int      @default(1)
@@ -160,4 +166,114 @@ model Skill {
   reviews      Review[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+// ---------- Station operations ----------
+
+// A business the crew runs (one "factory room" each), e.g. an online shop.
+model Business {
+  id          String         @id @default(cuid())
+  name        String         @unique
+  kind        String         @default("") // e.g. "Etsy shop", "Freelance service"
+  description String         @default("")
+  status      String         @default("active") // active | paused | stopped
+  url         String         @default("")
+  entries     LedgerEntry[]
+  messages    InboxMessage[]
+  posts       Post[]
+  plans       Plan[]
+  crew        Agent[]        @relation("BusinessCrew")
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+}
+
+// Money in and out (the Treasury). Amounts are in cents; costs are negative.
+model LedgerEntry {
+  id          String    @id @default(cuid())
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  amountCents Int
+  category    String    @default("") // sales, ads, subscription, supplies...
+  note        String    @default("")
+  monthly     Boolean   @default(false) // a cost that repeats every month (e.g. a subscription)
+  agentId     String?
+  payouts     BankTxn[]
+  at          DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+}
+
+// The Comms Lab inbox: messages to answer, with a reply drafted by an agent.
+model InboxMessage {
+  id         String    @id @default(cuid())
+  channel    String    @default("email") // email | etsy | tiktok | other
+  sender     String    @default("")
+  subject    String    @default("")
+  body       String
+  draft      String    @default("")
+  agentId    String?
+  agent      Agent?    @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  status     String    @default("new") // new | drafted | done | ignored
+  receivedAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+// The Publishing Bay: content scheduled to go out.
+model Post {
+  id          String    @id @default(cuid())
+  title       String
+  channel     String    @default("tiktok") // tiktok | etsy | youtube | blog | other
+  caption     String    @default("")
+  filePath    String    @default("") // a file in the "Publishing" project
+  scheduledAt DateTime?
+  status      String    @default("draft") // draft | scheduled | posted
+  agentId     String?
+  agent       Agent?    @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  businessId  String?
+  business    Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// The War Room: calls on what to keep, watch, drop, or start next.
+model Plan {
+  id         String    @id @default(cuid())
+  verdict    String // keep | watch | pivot | start
+  title      String
+  note       String    @default("")
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  agentId    String?
+  agent      Agent?    @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  status     String    @default("open") // open | done | dropped
+  createdAt  DateTime  @default(now())
+}
+
+// One line on an agent's bank statement. Written when money is logged, so
+// later crew changes never rewrite history.
+model BankTxn {
+  id          String       @id @default(cuid())
+  agentId     String
+  agent       Agent        @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  entryId     String?
+  entry       LedgerEntry? @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  amountCents Int
+  note        String       @default("")
+  at          DateTime     @default(now())
+
+  @@index([agentId, at])
+}
+
+// An agent's thinking feed, shown live on its page.
+model Thought {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  kind      String   @default("thought") // thought | plan | tool | decision | reply
+  text      String
+  createdAt DateTime @default(now())
+
+  @@index([agentId, createdAt])
 }

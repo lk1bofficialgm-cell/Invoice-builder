@@ -3,7 +3,7 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
-import { STATIONS, station, type Status } from "@/lib/brain/stations";
+import { ROOMS, station, type RoomId } from "@/lib/brain/stations";
 import type { World } from "@/lib/brain/world";
 
 function ago(iso: string) {
@@ -64,16 +64,16 @@ export function CommandBase({ initial }: { initial: World }) {
 
   const placed = useMemo(() => {
     const groups: Record<string, string[]> = {};
-    for (const a of world.agents) (groups[a.status] ??= []).push(a.id);
+    for (const a of world.agents) (groups[station(a.status).room] ??= []).push(a.id);
     return world.agents.map((a) => {
       const st = station(a.status);
-      const g = groups[a.status];
+      const g = groups[st.room];
       const { dx, dy } = offset(g.indexOf(a.id), g.length);
       return { ...a, st, x: st.x + dx, y: st.y + 14 + dy };
     });
   }, [world.agents]);
 
-  const busy = new Set(world.agents.map((a) => a.status));
+  const busyRooms = new Set(world.agents.filter((a) => a.status !== "idle").map((a) => station(a.status).room));
   const sel = placed.find((a) => a.id === selected) ?? null;
   const events = sel ? world.events.filter((e) => e.agentId === sel.id) : world.events;
 
@@ -101,14 +101,14 @@ export function CommandBase({ initial }: { initial: World }) {
         </div>
         {view === "3d" ? (
           <div className="hud-frame relative aspect-[3/4] w-full overflow-hidden border border-zinc-800 bg-[#03030c] shadow-[0_0_60px_-20px_var(--accent)] sm:aspect-[16/10]">
-            <Lab3D agents={world.agents} reviews={world.pendingReviews} selected={selected} onSelect={setSelected} onFail={() => pickView("2d")} />
+            <Lab3D agents={world.agents} reviews={world.pendingReviews} ops={world.ops} selected={selected} onSelect={setSelected} onFail={() => pickView("2d")} />
           </div>
         ) : (
         <div className="base-floor base-scan relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-zinc-800 shadow-[0_0_60px_-20px_var(--accent)]">
           {/* stations */}
-          {(Object.keys(STATIONS) as Status[]).map((key) => {
-            const st = STATIONS[key];
-            const on = busy.has(key);
+          {(Object.keys(ROOMS) as RoomId[]).map((key) => {
+            const st = ROOMS[key];
+            const on = busyRooms.has(key);
             return (
               <div key={key} className="absolute -translate-x-1/2 -translate-y-1/2 text-center" style={{ left: `${st.x}%`, top: `${st.y}%` }}>
                 <div

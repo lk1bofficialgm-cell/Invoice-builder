@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { STALE_MS } from "./stations";
+import { businessStats, treasury, money } from "./ops";
 
 export type WorldAgent = {
   id: string;
@@ -18,13 +19,43 @@ export type WorldAgent = {
   level: number;
 };
 export type WorldEvent = { id: string; agentId: string; name: string; emoji: string; status: string; text: string; at: string };
-export type World = { agents: WorldAgent[]; events: WorldEvent[]; pendingReviews: number };
+/** Live numbers for the room screens in the 3D station. */
+export type StationOps = {
+  businesses: { name: string; profit30: string }[];
+  monthIn: string; monthOut: string; monthProfit: string;
+  inboxNew: number; inboxDrafted: number;
+  queued: number; nextPosts: string[];
+  verdicts: { keep: number; watch: number; pivot: number };
+  plans: number;
+};
+export type World = { agents: WorldAgent[]; events: WorldEvent[]; pendingReviews: number; ops: StationOps };
+
+async function getOps(): Promise<StationOps> {
+  const [biz, t, inboxNew, inboxDrafted, posts, plans] = await Promise.all([
+    businessStats(),
+    treasury(),
+    prisma.inboxMessage.count({ where: { status: "new" } }),
+    prisma.inboxMessage.count({ where: { status: "drafted" } }),
+    prisma.post.findMany({ where: { status: { not: "posted" } }, orderBy: [{ scheduledAt: "asc" }, { createdAt: "asc" }], take: 50 }),
+    prisma.plan.count({ where: { status: "open" } }),
+  ]);
+  return {
+    businesses: biz.map((b) => ({ name: b.name, profit30: money(b.profit30) })),
+    monthIn: money(t.month.income), monthOut: money(t.month.costs), monthProfit: money(t.month.profit),
+    inboxNew, inboxDrafted,
+    queued: posts.length,
+    nextPosts: posts.slice(0, 3).map((p) => `${p.channel.toUpperCase()} ${p.title}`),
+    verdicts: { keep: biz.filter((b) => b.verdict === "keep").length, watch: biz.filter((b) => b.verdict === "watch").length, pivot: biz.filter((b) => b.verdict === "pivot").length },
+    plans,
+  };
+}
 
 export async function getWorld(): Promise<World> {
-  const [agents, events, pendingReviews] = await Promise.all([
+  const [agents, events, pendingReviews, ops] = await Promise.all([
     prisma.agent.findMany({ orderBy: { createdAt: "asc" }, include: { _count: { select: { memories: true } } } }),
     prisma.activity.findMany({ orderBy: { createdAt: "desc" }, take: 120, include: { agent: true } }),
     prisma.review.count({ where: { status: "pending" } }),
+    getOps(),
   ]);
   const now = Date.now();
   return {
@@ -55,5 +86,6 @@ export async function getWorld(): Promise<World> {
       at: e.createdAt.toISOString(),
     })),
     pendingReviews,
+    ops,
   };
 }
