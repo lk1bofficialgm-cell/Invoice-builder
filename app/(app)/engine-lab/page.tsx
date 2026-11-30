@@ -79,8 +79,8 @@ export default async function EngineLabPage() {
             {[{ l: "Old engine (WebGL)", b: gl, c: "#8983b8" }, { l: "New engine (WebGPU)", b: gpu, c: "#3ff0ff" }].map((x) => (
               <div key={x.l} className="bg-zinc-900/60 p-3">
                 <div className="text-xs text-zinc-400">{x.l}</div>
-                <div className="font-display text-2xl font-bold" style={{ color: x.c }}>{x.b ? `${Math.round(x.b.fps)} fps` : "—"}</div>
-                <div className="font-mono text-[10px] text-zinc-500">{x.b ? `${x.b.drawCalls} draws · ${x.b.device}` : "no test yet"}</div>
+                <div className="font-display text-2xl font-bold" style={{ color: x.c }}>{x.b && x.b.fps > 0 ? `${Math.round(x.b.fps)} fps` : "—"}</div>
+                <div className="font-mono text-[10px] text-zinc-500">{x.b ? `${x.b.drawCalls} draws · ${x.b.device}${x.b.fps > 0 ? "" : " · no speed yet"}` : "no test yet"}</div>
               </div>
             ))}
           </div>
@@ -89,7 +89,7 @@ export default async function EngineLabPage() {
               <li key={b.id} className="grid grid-cols-[5.5rem_1fr_3.5rem] items-center gap-2 text-xs">
                 <span className="font-mono text-zinc-400">{b.renderer}/{b.device || "?"}</span>
                 <span className="h-2 bg-zinc-900"><span className="block h-2" style={{ width: `${Math.min(100, (b.fps / maxFps) * 100)}%`, background: b.renderer === "webgpu" ? "#3ff0ff" : "#8983b8" }} /></span>
-                <span className="text-right font-mono text-zinc-300">{Math.round(b.fps)}</span>
+                <span className="text-right font-mono text-zinc-300" title={b.note}>{b.fps > 0 ? Math.round(b.fps) : "—"}</span>
               </li>
             ))}
             {bench.length === 0 && <li className="text-sm text-zinc-600">No speed tests yet.</li>}
