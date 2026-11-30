@@ -24,7 +24,10 @@ export function Chat({ agent, conversationId, initial, apiReady }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [bubbles]);
+  // Braces matter: newer browsers return a Promise from scrollIntoView, and React would try to call it as a cleanup.
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [bubbles]);
 
   function updateLast(fn: (parts: Part[]) => Part[]) {
     setBubbles((bs) => {
