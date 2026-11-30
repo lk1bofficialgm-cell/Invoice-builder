@@ -361,9 +361,24 @@ const crewTools: ToolDef[] = [
   ),
   tool(
     "game_file",
-    "Read a file (or list a folder) of the Embervale game code, e.g. src or src/main.ts. Read-only. Big files are cut to the first 12,000 characters.",
-    z.object({ path: z.string() }),
-    async (input) => (await gameGh.readGameFile(input.path)).slice(0, 12000),
+    "Read a file (or list a folder) of the Embervale game code, e.g. src or src/main.ts. Read-only. Returns 12,000 characters at a time: use start to read further, or find to jump to the first line containing a word.",
+    z.object({
+      path: z.string(),
+      start: z.number().int().min(0).optional().describe("Character to start at (default 0)"),
+      find: z.string().optional().describe("Jump to the first place this text appears, e.g. '@media' or 'function spawnMonster'"),
+    }),
+    async (input) => {
+      const all = await gameGh.readGameFile(input.path);
+      let from = input.start ?? 0;
+      if (input.find) {
+        const i = all.indexOf(input.find);
+        if (i < 0) return `"${input.find}" isn't in ${input.path}.`;
+        from = Math.max(0, all.lastIndexOf("\n", Math.max(0, i - 400)) + 1);
+      }
+      const part = all.slice(from, from + 12000);
+      const end = from + part.length;
+      return `${part}${end < all.length ? `\n\n[showing ${from}-${end} of ${all.length} characters; call again with start: ${end} for more]` : ""}`;
+    },
   ),
 ];
 

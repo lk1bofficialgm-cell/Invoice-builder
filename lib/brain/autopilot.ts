@@ -22,7 +22,7 @@ Keep your final reply to 2 sentences.`;
   return `${head}
 1. council_read: see what your teammates posted since you last looked.
 2. Reply to ONE teammate by name with council_post: agree and build on it, or push back with a reason (kind "say" or "vote").
-3. If you learned something new from them, save it with remember.
+3. Only if you learned something truly NEW from them, save it with remember. Don't save what you already remember.
 4. If you have time, take one more step on your own problem (one web_search or game_file at most) and post the result.
 Keep your final reply to 2 sentences. You are ${name}.`;
 }
@@ -65,6 +65,7 @@ export async function runAutopilot(runId: string) {
     await new Promise((r) => setTimeout(r, delay)); // stagger so they don't all talk at once
     let convo: string | null = null;
     for (let round = 1; Date.now() < end - 15_000; round++) {
+      const began = Date.now();
       const left = Math.round((end - Date.now()) / 1000);
       try {
         for await (const ev of runAgent({
@@ -83,6 +84,9 @@ export async function runAutopilot(runId: string) {
       }
       // a long conversation gets expensive: start fresh every 3 rounds
       if (round % 3 === 0) convo = null;
+      // at most one turn every 25 s per agent, so a session stays cheap
+      const wait = 25_000 - (Date.now() - began);
+      if (wait > 0) await new Promise((r) => setTimeout(r, Math.min(wait, Math.max(0, end - Date.now()))));
     }
   };
 
