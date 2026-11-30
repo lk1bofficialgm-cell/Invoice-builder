@@ -59,7 +59,7 @@ function slug(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "server";
 }
 
-async function loadAgent(agentId: string) {
+async function loadAgent(agentId: string, track = true) {
   const agent = await prisma.agent.findUnique({
     where: { id: agentId },
     include: {
@@ -70,12 +70,14 @@ async function loadAgent(agentId: string) {
     },
   });
   if (!agent) throw new Error("Agent not found");
+  // Track that the agent's memory was actually loaded (the learning health check uses this)
+  if (track) await prisma.agent.update({ where: { id: agentId }, data: { recallCount: { increment: 1 }, lastRecallAt: new Date() } });
   return agent;
 }
 
 /** The agent's system prompt: who it is, how it learns, and what it remembers. */
-export async function agentBrief(agentId: string) {
-  return buildSystem(await loadAgent(agentId));
+export async function agentBrief(agentId: string, opts: { track?: boolean } = {}) {
+  return buildSystem(await loadAgent(agentId, opts.track ?? true));
 }
 
 async function buildSystem(agent: Awaited<ReturnType<typeof loadAgent>>) {

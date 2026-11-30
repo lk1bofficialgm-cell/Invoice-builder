@@ -29,6 +29,10 @@ model Agent {
   status       String         @default("idle")
   statusDetail String         @default("")
   statusAt     DateTime       @default(now())
+  // Learning: level is earned only from real learning (lessons, approved work, skills)
+  level        Int            @default(1)
+  recallCount  Int            @default(0) // times its memory was loaded into a run
+  lastRecallAt DateTime?
   memories     Memory[]
   activities   Activity[]
   files        ProjectFile[]

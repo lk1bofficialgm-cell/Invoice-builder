@@ -13,6 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { askAgent, agentBrief, apiConfigured } from "@/lib/brain/run";
 import { setStatus } from "@/lib/brain/presence";
 import { submitReview } from "@/lib/brain/reviews";
+import { getLearning, repairLearning } from "@/lib/brain/learning";
 import { STATUSES, station } from "@/lib/brain/stations";
 import { MEMORY_KINDS, MODELS, EFFORTS } from "@/lib/models";
 import { getProject, saveFile, isTextMime, cleanPath } from "@/lib/files";
@@ -34,6 +35,11 @@ const s = (description: string, extra: Record<string, unknown> = {}) => ({ type:
 const TOOLS = [
   // --- agents ---
   { name: "list_agents", description: "List all agents with role, what they're doing now, and memory count.", inputSchema: obj({}) },
+  {
+    name: "learning_report",
+    description: "Levels, XP and learning health checks for every agent (or one). Use it to see if agents are actually learning and what to fix. repair=true saves lost feedback as lessons and updates levels (never deletes).",
+    inputSchema: obj({ agent: s("Agent name (optional)"), repair: { type: "boolean", description: "Fix what can be fixed automatically" } }),
+  },
   {
     name: "become_agent",
     description:
@@ -323,6 +329,7 @@ async function callTool(name: string, a: Args): Promise<string> {
     case "get_memories": {
       const x = a.agent ? await agentByName(a.agent) : null;
       const rows = await prisma.memory.findMany({ where: { agentId: x?.id ?? null }, orderBy: { createdAt: "desc" }, take: 200 });
+      if (x) await prisma.agent.update({ where: { id: x.id }, data: { recallCount: { increment: 1 }, lastRecallAt: new Date() } });
       return rows.length ? rows.map((m) => `[${m.id}] (${m.kind}) ${m.content}`).join("\n") : "No memories.";
     }
     case "forget": {
@@ -394,6 +401,22 @@ async function callTool(name: string, a: Args): Promise<string> {
         if (Date.now() >= deadline) return "Still pending — the owner hasn't decided yet. Check again in a bit or keep working on something else.";
         await sleep(3000);
       }
+    }
+    case "learning_report": {
+      const fixed = a.repair === true ? await repairLearning() : 0;
+      const { agents, system } = await getLearning();
+      const want = a.agent ? String(a.agent).toLowerCase() : null;
+      const mark = { ok: "OK", warn: "CHECK", bad: "PROBLEM" } as const;
+      const lines = [
+        ...(a.repair === true ? [`Repair: saved ${fixed} lost lesson(s).`] : []),
+        "SYSTEM: " + system.map((c) => `${c.label} ${mark[c.state]}${c.state !== "ok" ? ` (${c.detail})` : ""}`).join(" · "),
+      ];
+      for (const l of agents.filter((x) => !want || x.name.toLowerCase() === want)) {
+        lines.push(`\n${l.name}: LV ${l.level} ${l.rank} · ${l.xp} XP (+${l.xpWeek} this week) · ${mark[l.health]}`);
+        lines.push("  XP from: " + l.breakdown.filter((b) => b.count).map((b) => `${b.label} ×${b.count}`).join(", ") || "  XP from: nothing yet");
+        for (const c of l.checks) lines.push(`  [${mark[c.state]}] ${c.label}: ${c.detail}${c.fix && c.state !== "ok" ? ` → ${c.fix}` : ""}`);
+      }
+      return lines.join("\n");
     }
     case "list_reviews": {
       const x = a.agent ? await agentByName(a.agent) : null;

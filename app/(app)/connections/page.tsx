@@ -7,7 +7,8 @@ export default async function ConnectionsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
       <header>
-        <h1 className="text-2xl font-bold">🔌 Connections</h1>
+        <div className="eyebrow mb-1">Network</div>
+        <h1 className="font-display text-2xl font-bold md:text-3xl">Connections</h1>
         <p className="text-sm text-zinc-400">
           Outside tools your agents can use when they run on the Claude API. Give a connection to an agent on its Train page.
           (When agents run through Claude Code, they use Claude Code&apos;s own tools and connections.)

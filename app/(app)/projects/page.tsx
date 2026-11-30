@@ -10,7 +10,8 @@ export default async function ProjectsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
       <header>
-        <h1 className="text-2xl font-bold">📁 Projects</h1>
+        <div className="eyebrow mb-1">Workshop</div>
+        <h1 className="font-display text-2xl font-bold md:text-3xl">Projects</h1>
         <p className="text-sm text-zinc-400">Folders where you and your agents keep files — games, code, images, docs.</p>
       </header>
       <form action={createProject} className="card flex flex-col gap-2 p-4 sm:flex-row">

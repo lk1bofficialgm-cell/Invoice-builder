@@ -10,14 +10,20 @@ export type WorldAgent = {
   detail: string;
   at: string;
   isBuilder: boolean;
+  /** How many memories the agent has (shown on its screen in the station) */
+  memories: number;
+  /** Its last few actions, newest first */
+  log: string[];
+  /** Level earned from learning (see lib/brain/learning.ts) */
+  level: number;
 };
 export type WorldEvent = { id: string; agentId: string; name: string; emoji: string; status: string; text: string; at: string };
 export type World = { agents: WorldAgent[]; events: WorldEvent[]; pendingReviews: number };
 
 export async function getWorld(): Promise<World> {
   const [agents, events, pendingReviews] = await Promise.all([
-    prisma.agent.findMany({ orderBy: { createdAt: "asc" } }),
-    prisma.activity.findMany({ orderBy: { createdAt: "desc" }, take: 40, include: { agent: true } }),
+    prisma.agent.findMany({ orderBy: { createdAt: "asc" }, include: { _count: { select: { memories: true } } } }),
+    prisma.activity.findMany({ orderBy: { createdAt: "desc" }, take: 120, include: { agent: true } }),
     prisma.review.count({ where: { status: "pending" } }),
   ]);
   const now = Date.now();
@@ -34,9 +40,12 @@ export async function getWorld(): Promise<World> {
         detail: stale ? "Standing by" : a.statusDetail,
         at: a.statusAt.toISOString(),
         isBuilder: a.isBuilder,
+        memories: a._count.memories,
+        level: a.level,
+        log: events.filter((e) => e.agentId === a.id).slice(0, 3).map((e) => e.text),
       };
     }),
-    events: events.map((e) => ({
+    events: events.slice(0, 40).map((e) => ({
       id: e.id,
       agentId: e.agentId,
       name: e.agent.name,

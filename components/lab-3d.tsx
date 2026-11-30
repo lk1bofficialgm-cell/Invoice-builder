@@ -1,7 +1,8 @@
 "use client";
 
-// The Command Base as a realistic 3D lab. Agents are small robots that walk
-// to the station that matches what they're doing and work there.
+// The Command Base as a small 3D space station. Agents are robots that walk
+// to the station that matches what they're doing. A wall of live screens shows
+// what each one is up to, and a holo display shows the station's status.
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
@@ -15,9 +16,11 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { STATIONS, station, type Status } from "@/lib/brain/stations";
 import type { WorldAgent } from "@/lib/brain/world";
 import { makeWorkbench, type BenchKind } from "./lab-workbenches";
+import { buildSpace, buildShell, lobbyBeams, makeAgentScreen, makeHoloStatus, type ScreenAgent } from "./station-parts";
 
 type Props = {
   agents: WorldAgent[];
+  reviews?: number;
   selected: string | null;
   onSelect: (id: string | null) => void;
   onFail: () => void;
@@ -43,6 +46,14 @@ const STAND: Record<Status, [number, number]> = {
 };
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+function ago(iso: string) {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
 
 function hueFor(name: string) {
   let h = 0;
@@ -101,9 +112,9 @@ function textScreen(title: string, sub: string, color: string): THREE.CanvasText
 }
 
 // ---------- the component ----------
-export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
+export default function Lab3D({ agents, reviews = 0, selected, onSelect, onFail }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const apiRef = useRef<{ update: (a: WorldAgent[], sel: string | null) => void } | null>(null);
+  const apiRef = useRef<{ update: (a: WorldAgent[], sel: string | null, reviews: number) => void } | null>(null);
   const propsRef = useRef({ onSelect, onFail });
   propsRef.current = { onSelect, onFail };
 
@@ -131,19 +142,19 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
     host.appendChild(labels.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x05060c);
-    scene.fog = new THREE.Fog(0x05060c, 38, 70);
+    const space = buildSpace(scene);
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
 
-    const camera = new THREE.PerspectiveCamera(small ? 50 : 40, host.clientWidth / host.clientHeight, 0.1, 200);
-    // phones: higher and more top-down so the whole lab fits a tall screen
-    if (small) camera.position.set(0, 31, 15); else camera.position.set(0, 18, 20);
+    const camera = new THREE.PerspectiveCamera(small ? 50 : 40, host.clientWidth / host.clientHeight, 0.1, 400);
+    // phones: higher and more top-down so the whole station fits a tall screen
+    if (small) camera.position.set(0, 41, 21); else camera.position.set(0, 17, 23);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 0, 1);
+    controls.target.set(0, 2, -1);
     controls.enableDamping = true;
+    controls.autoRotate = false;
     controls.minDistance = 8;
-    controls.maxDistance = 42;
+    controls.maxDistance = 52;
     controls.minPolarAngle = 0.25;
     controls.maxPolarAngle = 1.25;
     controls.enablePan = false;
@@ -186,35 +197,17 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
       return o;
     };
 
-    // ---------- room ----------
-    const floorTex = panelTexture(512, "#191d2c", "#2a3150", 4);
-    floorTex.repeat.set(9, 6.5);
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(36, 26),
-      new THREE.MeshStandardMaterial({ map: floorTex, metalness: 0.7, roughness: 0.38 }),
-    );
-    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-    scene.add(floor);
-
-    const wallTex = panelTexture(512, "#141828", "#20263e", 3);
-    wallTex.repeat.set(6, 1.5);
-    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, metalness: 0.6, roughness: 0.5 });
-    const back = box(36, 6, 0.4, wallMat, 0, 3, -13);
-    const left = box(0.4, 6, 26, wallMat, -18, 3, 0);
-    const right = box(0.4, 6, 26, wallMat, 18, 3, 0);
-    scene.add(back, left, right);
-    // light strips along the walls
+    // ---------- station shell: round deck, curved windows, space outside ----------
+    const floorTex = panelTexture(512, "#151829", "#262b4a", 4);
     const accent = new THREE.Color().setHSL(0.73, 0.9, 0.62).getHex();
-    scene.add(box(34, 0.08, 0.08, glow(accent, 3), 0, 5.4, -12.75));
-    scene.add(box(0.08, 0.08, 24, glow(accent, 3), -17.75, 5.4, 0));
-    scene.add(box(0.08, 0.08, 24, glow(accent, 3), 17.75, 5.4, 0));
-    scene.add(box(34, 0.05, 0.05, glow(0x38bdf8, 1.5), 0, 0.15, -12.75));
-    // floor guide lines (the walkway)
-    const guide = glow(accent, 0.8);
-    scene.add(box(0.06, 0.01, 18, guide, -1.6, 0.01, 1));
-    scene.add(box(0.06, 0.01, 18, guide, 1.6, 0.01, 1));
-    scene.add(box(26, 0.01, 0.06, guide, 0, 0.01, -2.2));
-    scene.add(box(26, 0.01, 0.06, guide, 0, 0.01, 4.3));
+    buildShell(scene, floorTex, accent);
+    // rim lights so the deck edge glows
+    for (const [x, z, c] of [[-14, -10, 0x8b5cf6], [14, -10, 0x3ff0ff], [0, 14, 0xff3fb4]] as const) {
+      const l = new THREE.PointLight(c, 18, 22, 1.6);
+      l.position.set(x, 5, z);
+      scene.add(l);
+    }
+    const beams = lobbyBeams(scene, LAB.idle.x, LAB.idle.z, 0x8b5cf6);
 
     // ---------- stations ----------
     const anim: ((t: number, dt: number) => void)[] = [];
@@ -392,12 +385,34 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
       });
     });
 
+    // ---------- wall of live agent screens + station status ----------
+    const WALL_R = 16.2, WALL_Y = 5.8;
+    const holo = makeHoloStatus();
+    scene.add(holo.group);
+    const agentScreens = new Map<string, ReturnType<typeof makeAgentScreen>>();
+    function placeWall(ids: string[]) {
+      // center slot is the status display; agent screens fan out left and right
+      const n = ids.length + 1;
+      const w = Math.min(4.8, (2.55 * WALL_R) / n - 0.35);
+      const step = (w + 0.35) / WALL_R;
+      const slots = ids.map((_, i) => (i % 2 ? 1 : -1) * Math.ceil((i + 1) / 2));
+      const angle = (k: number) => -Math.PI / 2 + k * step;
+      holo.group.position.set(0, WALL_Y + 0.2, -WALL_R + 0.6);
+      ids.forEach((id, i) => {
+        const sc = agentScreens.get(id)!;
+        const a = angle(slots[i]);
+        sc.group.position.set(Math.cos(a) * WALL_R, WALL_Y, Math.sin(a) * WALL_R);
+        sc.group.lookAt(0, WALL_Y - 2.2, 0);
+        sc.group.scale.setScalar(w / 3.6);
+      });
+    }
+
     // ---------- robots ----------
     type Bot = {
       id: string; group: THREE.Group; visorMat: THREE.MeshStandardMaterial;
       legs: THREE.Object3D[]; arms: THREE.Object3D[]; head: THREE.Object3D;
       target: THREE.Vector3; face: number; status: Status; phase: number;
-      labelEl: HTMLDivElement; bubbleEl: HTMLDivElement; ring: THREE.Mesh;
+      labelEl: HTMLDivElement; bubbleEl: HTMLDivElement; ring: THREE.Mesh; tagObj: CSS2DObject;
     };
     const bots = new Map<string, Bot>();
 
@@ -433,15 +448,19 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
       const tag = document.createElement("div");
       Object.assign(tag.style, { display: "flex", flexDirection: "column", alignItems: "center", gap: "3px", transform: "translateY(-6px)" });
       const bubbleEl = document.createElement("div");
+      // a little holo screen over the robot's head
       Object.assign(bubbleEl.style, {
-        maxWidth: "170px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-        font: "500 10px/1.3 system-ui, sans-serif", color: "#e4e4e7", padding: "3px 7px", borderRadius: "6px",
-        background: "rgba(9,9,11,0.85)", border: "1px solid #3f3f46",
+        maxWidth: "180px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        font: "500 10px/1.3 var(--font-mono, ui-monospace), monospace", color: "#e7e5fb", padding: "4px 8px",
+        background: "linear-gradient(180deg, rgba(20,16,52,0.9), rgba(8,8,24,0.9))", borderLeft: "2px solid #3f3f46",
+        clipPath: "polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%)",
+        boxShadow: "0 0 12px rgba(139,92,246,0.25)",
       });
       const labelEl = document.createElement("div");
       Object.assign(labelEl.style, {
-        font: "700 11px/1 system-ui, sans-serif", color: "#fff", padding: "3px 7px", borderRadius: "999px",
-        background: "rgba(9,9,11,0.8)", whiteSpace: "nowrap",
+        font: "600 11px/1 var(--font-display, system-ui), sans-serif", letterSpacing: "0.08em", textTransform: "uppercase",
+        color: "#fff", padding: "3px 8px", background: "rgba(8,8,24,0.82)", border: "1px solid rgba(139,92,246,0.45)",
+        whiteSpace: "nowrap",
       });
       labelEl.textContent = `${a.emoji} ${a.name}`;
       tag.append(bubbleEl, labelEl);
@@ -453,11 +472,11 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
       scene.add(group);
       return {
         id: a.id, group, visorMat, legs, arms, head, target: group.position.clone(), face: 0,
-        status: "idle", phase: rand(0, 6), labelEl, bubbleEl, ring,
+        status: "idle", phase: rand(0, 6), labelEl, bubbleEl, ring, tagObj,
       };
     }
 
-    function update(list: WorldAgent[], sel: string | null) {
+    function update(list: WorldAgent[], sel: string | null, reviewCount: number) {
       const seen = new Set<string>();
       const groups: Partial<Record<Status, WorldAgent[]>> = {};
       for (const a of list) (groups[(a.status in LAB ? a.status : "idle") as Status] ??= []).push(a);
@@ -478,15 +497,44 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
         b.target.set(s.x + sx + sideways[0], 0, s.z + sz + sideways[1]);
         b.face = s.face;
         b.status = st;
-        b.labelEl.textContent = `${a.emoji} ${a.name}`;
+        b.labelEl.textContent = `${a.emoji} ${a.name} · LV${a.level ?? 1}`;
         b.bubbleEl.textContent = a.detail || station(st).verb;
-        b.bubbleEl.style.borderColor = station(st).color;
+        b.bubbleEl.style.borderLeftColor = station(st).color;
         // bubbles only when there's room (or for the robot you tapped)
         const roomy = g.length <= 2 || sel === a.id;
         b.bubbleEl.style.display = st !== "idle" && roomy ? "block" : "none";
         b.ring.visible = sel === a.id;
+        // crowded spots: smaller tags on two heights so names don't pile up
+        const crowded = g.length > 2;
+        b.labelEl.style.fontSize = crowded ? "9px" : "11px";
+        b.tagObj.position.y = crowded && i % 2 ? 2.95 : 2.45;
       }
       for (const [id, b] of bots) if (!seen.has(id)) { scene.remove(b.group); bots.delete(id); }
+
+      // live screens: one per agent
+      let wallChanged = false;
+      for (const a of list) {
+        let sc = agentScreens.get(a.id);
+        if (!sc) {
+          sc = makeAgentScreen();
+          sc.group.traverse((o) => { o.userData.screenAgent = a.id; });
+          scene.add(sc.group);
+          agentScreens.set(a.id, sc);
+          wallChanged = true;
+        }
+        const st = (a.status in LAB ? a.status : "idle") as Status;
+        const info = station(st);
+        const data: ScreenAgent = {
+          name: a.name, emoji: a.emoji, role: a.role, verb: info.verb, station: STATIONS[st].name, color: info.color,
+          detail: a.detail, log: a.log ?? [], memories: a.memories ?? 0, busy: st !== "idle", ago: ago(a.at), level: a.level ?? 1,
+        };
+        sc.draw(data);
+      }
+      for (const [id, sc] of agentScreens) if (!seen.has(id)) { scene.remove(sc.group); agentScreens.delete(id); wallChanged = true; }
+      if (wallChanged) placeWall(list.map((a) => a.id));
+      for (const [id, sc] of agentScreens) sc.group.position.y = WALL_Y + (sel === id ? 0.3 : 0);
+      const crew = list.filter((a) => !a.isBuilder);
+      holo.draw({ working: crew.filter((a) => a.status !== "idle" && a.status in LAB).length, total: crew.length, reviews: reviewCount });
       const busy = new Set(list.map((a) => a.status));
       for (const k of Object.keys(LAB) as Status[]) {
         stationLights[k].intensity = busy.has(k) && k !== "idle" ? 14 : 0;
@@ -507,8 +555,9 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
       const r = el.getBoundingClientRect();
       ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ptr, camera);
-      const hits = ray.intersectObjects([...bots.values()].map((b) => b.group), true);
-      propsRef.current.onSelect(hits.length ? hits[0].object.userData.agentId ?? null : null);
+      const hits = ray.intersectObjects([...bots.values()].map((b) => b.group).concat([...agentScreens.values()].map((s) => s.group)), true);
+      const u = hits[0]?.object.userData;
+      propsRef.current.onSelect(u ? u.agentId ?? u.screenAgent ?? null : null);
     };
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointerup", onUp);
@@ -531,6 +580,9 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
       for (const f of anim) f(t, dt);
+      space.update(t);
+      beams.update(t);
+      holo.update(t, camera);
       screenTick += dt;
       if (screenTick > 0.25) { screenTick = 0; for (const s of screens) s.draw(t); }
 
@@ -600,8 +652,8 @@ export default function Lab3D({ agents, selected, onSelect, onFail }: Props) {
   }, []);
 
   useEffect(() => {
-    apiRef.current?.update(agents, selected);
-  }, [agents, selected]);
+    apiRef.current?.update(agents, selected, reviews);
+  }, [agents, selected, reviews]);
 
   return <div ref={hostRef} className="absolute inset-0 touch-none" />;
 }

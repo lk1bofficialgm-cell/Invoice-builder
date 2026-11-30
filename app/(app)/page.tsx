@@ -9,7 +9,8 @@ export default async function Home() {
     <div className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{settings.appName} <span className="accent-text">Command Base</span></h1>
+          <div className="eyebrow mb-1">{settings.appName} · Live</div>
+          <h1 className="font-display text-2xl font-bold md:text-4xl">Command <span className="accent-text">Base</span></h1>
           <p className="text-sm text-zinc-400">{settings.tagline}</p>
         </div>
         <div className="flex gap-2">

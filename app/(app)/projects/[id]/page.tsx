@@ -18,7 +18,7 @@ export default async function ProjectPage({ params, searchParams }: { params: { 
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Link href="/projects" className="text-xs text-zinc-500 hover:text-zinc-300">← Projects</Link>
-          <h1 className="text-2xl font-bold">📁 {project.name}</h1>
+          <h1 className="font-display text-2xl font-bold md:text-3xl">{project.name}</h1>
           {project.description && <p className="text-sm text-zinc-400">{project.description}</p>}
         </div>
         <ConfirmButton action={deleteProject.bind(null, project.id)} message={`Delete ${project.name} and all its files?`}>Delete project</ConfirmButton>

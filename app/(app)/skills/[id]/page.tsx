@@ -15,7 +15,8 @@ export default async function SkillPage({ params }: { params: { id: string } }) 
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
       <header className="space-y-1">
         <Link href="/skills" className="text-xs text-zinc-500 hover:text-zinc-300">← Skills</Link>
-        <h1 className="font-mono text-2xl font-bold">/{k.name}</h1>
+        <div className="eyebrow mb-1">Workshop · Skill</div>
+        <h1 className="font-mono text-2xl font-bold normal-case tracking-normal md:text-3xl">/{k.name}</h1>
         <p className="text-sm text-zinc-400">
           v{k.version} · {k.status === "approved" ? "✅ approved" : "📝 draft"}{k.agent ? ` · written by ${k.agent.emoji} ${k.agent.name}` : ""}
         </p>

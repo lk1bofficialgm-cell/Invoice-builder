@@ -22,7 +22,8 @@ export default async function ReviewsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
       <header>
-        <h1 className="text-2xl font-bold">🛎️ Review Bay</h1>
+        <div className="eyebrow mb-1">Operations</div>
+        <h1 className="font-display text-2xl font-bold md:text-3xl">Review Bay</h1>
         <p className="text-sm text-zinc-400">
           Approve work, or send it back with what to fix. Your reason is saved as a lesson, so the agent learns and redoes it.
         </p>

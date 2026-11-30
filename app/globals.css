@@ -2,47 +2,126 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================
+   Brain · station console theme
+   Deep-space navy, your accent (set per app), electric cyan, amber alerts.
+   Signature: HUD panels with cut corners and glowing corner brackets.
+   ============================================================ */
 :root {
+  color-scheme: dark;
   --accent: #8b5cf6;
+  --cyan: #3ff0ff;
+  --amber: #ffb020;
+  --bg: #06071a;
+  --panel: rgba(16, 16, 40, 0.82);
+  --panel-2: rgba(9, 9, 24, 0.9);
+  --line: rgba(150, 140, 255, 0.2);
+  --cut: 12px;
 }
 
 @layer base {
   body {
-    @apply bg-zinc-950 text-zinc-100 antialiased;
+    @apply text-zinc-100 antialiased;
+    min-height: 100vh;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(1200px 600px at 8% -10%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+      radial-gradient(900px 500px at 110% 110%, rgba(63, 240, 255, 0.08), transparent 60%),
+      linear-gradient(rgba(150, 140, 255, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(150, 140, 255, 0.045) 1px, transparent 1px);
+    background-size: auto, auto, 40px 40px, 40px 40px;
+    background-attachment: fixed;
   }
-  ::selection {
-    background: color-mix(in srgb, var(--accent) 40%, transparent);
+  /* faint scanlines over everything */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 60;
+    background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px);
   }
+  h1, h2, h3 { font-family: var(--font-display), var(--font-body), sans-serif; letter-spacing: 0.02em; }
+  h1 { text-transform: uppercase; letter-spacing: 0.06em; }
+  h1 .accent-text, h1.accent-glow { text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 70%, transparent); }
+  code, kbd, pre { font-family: var(--font-mono), ui-monospace, monospace; }
+  ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  a { transition: color 0.15s, background-color 0.15s, border-color 0.15s; }
 }
 
 @layer components {
+  /* HUD panel: cut corners + glowing corner brackets in the accent color */
+  .card {
+    position: relative;
+    background:
+      linear-gradient(var(--accent), var(--accent)) left top / 16px 1.5px no-repeat,
+      linear-gradient(var(--accent), var(--accent)) left top / 1.5px 16px no-repeat,
+      linear-gradient(var(--cyan), var(--cyan)) right bottom / 16px 1.5px no-repeat,
+      linear-gradient(var(--cyan), var(--cyan)) right bottom / 1.5px 16px no-repeat,
+      linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--line);
+    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), inset 0 0 40px rgba(80, 70, 200, 0.06);
+    backdrop-filter: blur(6px);
+  }
+  a.card:hover, button.card:hover { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: inset 0 0 30px color-mix(in srgb, var(--accent) 14%, transparent); }
+
   .input {
-    @apply w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-500 focus:border-[var(--accent)];
+    @apply w-full px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-500;
+    background: rgba(8, 8, 22, 0.85);
+    border: 1px solid var(--line);
+    border-bottom-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
   }
+  .input:focus { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan), 0 0 18px rgba(63, 240, 255, 0.18); }
+  select.input { clip-path: none; }
+
   .label {
-    @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-400;
+    @apply mb-1.5 block text-[11px] font-semibold uppercase text-zinc-400;
+    font-family: var(--font-mono), monospace;
+    letter-spacing: 0.16em;
   }
+
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold uppercase transition disabled:cursor-not-allowed disabled:opacity-40;
+    font-family: var(--font-display), sans-serif;
+    letter-spacing: 0.12em;
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   }
   .btn-primary {
-    @apply btn bg-[var(--accent)] text-white hover:brightness-110;
+    @apply btn text-white;
+    background: linear-gradient(100deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #ff3fb4));
+    box-shadow: 0 0 22px -6px var(--accent);
   }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.15); box-shadow: 0 0 28px -4px var(--accent); }
   .btn-secondary {
-    @apply btn border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800;
+    @apply btn text-cyan-300;
+    background: rgba(63, 240, 255, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(63, 240, 255, 0.35);
   }
+  .btn-secondary:hover:not(:disabled) { background: rgba(63, 240, 255, 0.14); color: #fff; }
   .btn-danger {
-    @apply btn border border-red-900 bg-transparent text-red-400 hover:bg-red-950;
+    @apply btn text-rose-300;
+    background: rgba(255, 70, 110, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(255, 70, 110, 0.45);
   }
-  .card {
-    @apply rounded-xl border border-zinc-800 bg-zinc-900/60;
-  }
+  .btn-danger:hover:not(:disabled) { background: rgba(255, 70, 110, 0.16); color: #fff; }
+
   .pill {
-    @apply inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-xs text-zinc-300;
+    @apply inline-flex items-center gap-1 px-2 py-0.5 text-[11px] text-zinc-300;
+    font-family: var(--font-mono), monospace;
+    background: rgba(120, 110, 255, 0.08);
+    border: 1px solid var(--line);
+    clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
   }
-  .accent-text {
-    color: var(--accent);
-  }
+  .accent-text { color: var(--accent); }
+  .eyebrow { @apply text-[11px] uppercase text-zinc-400; font-family: var(--font-mono), monospace; letter-spacing: 0.2em; }
+  .status-dot { @apply inline-block h-2 w-2 rounded-full; box-shadow: 0 0 8px currentColor; background: currentColor; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
 /* ---------- Command base ---------- */
@@ -92,4 +171,21 @@
 @media (prefers-reduced-motion: reduce) {
   .agent-bot, .agent-ring, .agent-orbit, .dot-blink span, .base-scan::after { animation: none; }
   .agent-bot { transition: none; }
+}
+
+/* Chamfered frame for the 3D station viewport */
+.hud-frame {
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+}
+.hud-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--cyan), var(--cyan)) top left / 28px 2px no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) top left / 2px 28px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) bottom right / 28px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) bottom right / 2px 28px no-repeat;
+  z-index: 2;
 }

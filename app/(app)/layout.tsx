@@ -1,54 +1,44 @@
-import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings";
 import { getBuilder } from "@/lib/brain/builder";
+import { station, STALE_MS } from "@/lib/brain/stations";
+import { SideNav } from "@/components/side-nav";
+import { getLearning } from "@/lib/brain/learning";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [settings, builder, agents, pending] = await Promise.all([
+  const [settings, builder, agents, pending, learning] = await Promise.all([
     getSettings(),
     getBuilder(),
     prisma.agent.findMany({ where: { isBuilder: false }, orderBy: { createdAt: "asc" } }),
     prisma.review.count({ where: { status: "pending" } }),
+    getLearning().catch(() => null),
   ]);
-
-  const nav = (
-    <nav className="flex flex-col gap-1 text-sm">
-      <Link href="/" className="rounded-lg px-3 py-2 hover:bg-zinc-800">🛰️ Command Base</Link>
-      <Link href="/reviews" className="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-zinc-800">
-        <span>🛎️ Review Bay</span>
-        {pending > 0 && <span className="rounded-full bg-orange-500 px-2 text-xs font-bold text-black">{pending}</span>}
-      </Link>
-      <Link href="/projects" className="rounded-lg px-3 py-2 hover:bg-zinc-800">📁 Projects</Link>
-      <Link href="/skills" className="rounded-lg px-3 py-2 hover:bg-zinc-800">🧩 Skills</Link>
-      <Link href="/brain" className="rounded-lg px-3 py-2 hover:bg-zinc-800">🧠 Shared brain</Link>
-      <Link href={`/agents/${builder.id}/chat`} className="rounded-lg px-3 py-2 hover:bg-zinc-800">🛠️ Builder chat</Link>
-      <Link href="/connections" className="rounded-lg px-3 py-2 hover:bg-zinc-800">🔌 Connections</Link>
-      <Link href="/settings" className="rounded-lg px-3 py-2 hover:bg-zinc-800">⚙️ Settings & Claude Code</Link>
-      <div className="mt-4 px-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Agents</div>
-      {agents.map((a) => (
-        <Link key={a.id} href={`/agents/${a.id}/chat`} className="truncate rounded-lg px-3 py-2 hover:bg-zinc-800">
-          {a.emoji} {a.name}
-        </Link>
-      ))}
-      <Link href="/agents/new" className="rounded-lg px-3 py-2 accent-text hover:bg-zinc-800">+ New agent</Link>
-    </nav>
-  );
+  const now = Date.now();
+  const crew = agents.map((a) => {
+    const stale = a.status !== "waiting" && now - a.statusAt.getTime() > STALE_MS;
+    const st = station(stale ? "idle" : a.status);
+    const l = learning?.agents.find((x) => x.agentId === a.id);
+    return { id: a.id, name: a.name, emoji: a.emoji, color: st.color, verb: st.verb, busy: !stale && a.status !== "idle", level: l?.level ?? a.level, health: l?.health ?? "ok" };
+  });
+  const issues = learning
+    ? learning.agents.filter((x) => x.health !== "ok").length + learning.system.filter((c) => c.state !== "ok").length
+    : 0;
+  const bad = !!learning && (learning.agents.some((x) => x.health === "bad") || learning.system.some((c) => c.state === "bad"));
+  const nav = <SideNav appName={settings.appName} builderId={builder.id} pending={pending} agents={crew} issues={issues} bad={bad} />;
 
   return (
     <div style={{ ["--accent" as string]: settings.accentColor }} className="min-h-screen md:flex">
-      <aside className="hidden w-60 shrink-0 border-r border-zinc-800 p-4 md:block">
-        <Link href="/" className="mb-6 block px-3 text-lg font-bold">
-          <span className="accent-text">●</span> {settings.appName}
-        </Link>
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-zinc-800/80 bg-zinc-950/60 p-4 backdrop-blur md:block">
         {nav}
       </aside>
-      <details className="border-b border-zinc-800 p-4 md:hidden">
-        <summary className="cursor-pointer font-bold">
-          <span className="accent-text">●</span> {settings.appName}
+      <details className="sticky top-0 z-40 border-b border-zinc-800 bg-zinc-950/90 p-4 backdrop-blur md:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between font-display text-base font-bold uppercase tracking-[0.12em]">
+          <span><span className="accent-text">◈</span> {settings.appName}</span>
+          <span className="eyebrow">Menu{pending ? ` · ${pending} waiting` : ""}</span>
         </summary>
-        <div className="mt-3">{nav}</div>
+        <div className="mt-4 max-h-[70vh] overflow-y-auto">{nav}</div>
       </details>
       <main className="min-w-0 flex-1">{children}</main>
     </div>

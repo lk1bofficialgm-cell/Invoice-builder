@@ -5,6 +5,8 @@ import { AgentForm } from "@/components/agent-form";
 import { MemoryList } from "@/components/memory-list";
 import { ConfirmButton } from "@/components/confirm-button";
 import { updateAgent, deleteAgent, setLinks } from "@/lib/actions";
+import { getLearning } from "@/lib/brain/learning";
+import { LevelCard } from "@/components/level-card";
 
 export default async function TrainAgentPage({ params }: { params: { id: string } }) {
   const agent = await prisma.agent.findUnique({
@@ -16,6 +18,7 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
     prisma.connection.findMany({ orderBy: { name: "asc" } }),
     prisma.agent.findMany({ where: { id: { not: agent.id } }, orderBy: { name: "asc" } }),
   ]);
+  const learning = (await getLearning()).agents.find((l) => l.agentId === agent.id);
   const hasConn = new Set(agent.connections.map((c) => c.id));
   const hasMate = new Set(agent.teammates.map((t) => t.id));
 
@@ -23,11 +26,14 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">{agent.emoji} Train {agent.name}</h1>
+          <div className="eyebrow mb-1">Crew · Training</div>
+          <h1 className="font-display text-2xl font-bold md:text-3xl">{agent.emoji} {agent.name}</h1>
           <p className="text-sm text-zinc-400">Changes apply to new chats.</p>
         </div>
         <Link href={`/agents/${agent.id}/chat`} className="btn-primary">Open chat</Link>
       </div>
+
+      {learning && <LevelCard l={learning} />}
 
       <section className="card p-6">
         <h2 className="mb-1 font-semibold">🧠 Memories ({agent.memories.length})</h2>

@@ -116,8 +116,11 @@ export function Chat({ agent, conversationId, initial, apiReady }: Props) {
 
   return (
     <div className="flex h-[calc(100vh-4rem)] flex-col md:h-screen">
-      <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-        <div className="font-semibold">{agent.emoji} {agent.name}</div>
+      <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/50 px-4 py-3 backdrop-blur">
+        <div>
+          <div className="eyebrow text-[9px]">Comms channel</div>
+          <div className="font-display text-lg font-semibold">{agent.emoji} {agent.name}</div>
+        </div>
         <div className="flex gap-2">
           {convoId && apiReady && <button onClick={reflect} className="btn-secondary px-3 py-1.5" title="Turn this chat into memories">🪞 Reflect</button>}
           <Link href={`/agents/${agent.id}`} className="btn-secondary px-3 py-1.5">Train</Link>
@@ -139,7 +142,10 @@ export function Chat({ agent, conversationId, initial, apiReady }: Props) {
         )}
         {bubbles.map((b, i) => (
           <div key={i} className={b.role === "user" ? "flex justify-end" : ""}>
-            <div className={`max-w-[85%] ${b.role === "user" ? "rounded-2xl bg-[var(--accent)] px-4 py-2 text-white" : ""}`}>
+            <div className={`max-w-[85%] ${b.role === "user" ? "px-4 py-2 text-white" : "border-l-2 py-1 pl-4"}`}
+              style={b.role === "user"
+                ? { background: "linear-gradient(100deg, color-mix(in srgb, var(--accent) 85%, transparent), color-mix(in srgb, var(--accent) 50%, #ff3fb4))", clipPath: "polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)" }
+                : { borderColor: "var(--cyan)", boxShadow: "-8px 0 18px -14px var(--cyan)" }}>
               {b.parts.length === 0 && busy && i === bubbles.length - 1 && (
                 <span className="dot-blink text-zinc-400"><span>•</span><span>•</span><span>•</span></span>
               )}

@@ -81,23 +81,27 @@ export function CommandBase({ initial }: { initial: World }) {
     <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
       <div className="space-y-3">
         {world.pendingReviews > 0 && (
-          <Link href="/reviews" className="block rounded-lg border border-orange-500/40 bg-orange-500/10 px-4 py-2 text-sm text-orange-200 hover:bg-orange-500/20">
-            🛎️ {world.pendingReviews} {world.pendingReviews === 1 ? "thing is" : "things are"} waiting for your review →
+          <Link href="/reviews" className="flex items-center gap-3 border-l-2 border-[var(--amber)] bg-[var(--amber)]/10 px-4 py-2.5 text-sm text-amber-100 transition hover:bg-[var(--amber)]/20" style={{ clipPath: "polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)" }}>
+            <span className="status-dot" style={{ background: "var(--amber)", boxShadow: "0 0 10px var(--amber)" }} />
+            <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--amber)]">Review queue</span>
+            <span>{world.pendingReviews} {world.pendingReviews === 1 ? "thing is" : "things are"} waiting for your OK</span>
+            <span className="ml-auto font-mono text-xs">OPEN →</span>
           </Link>
         )}
-        <div className="flex justify-end">
-          <div className="inline-flex rounded-lg border border-zinc-800 p-0.5 text-xs">
+        <div className="flex items-center justify-between gap-3">
+          <div className="eyebrow">Station view</div>
+          <div className="inline-flex border border-zinc-800 bg-zinc-950/60 p-0.5 font-mono text-[11px] uppercase tracking-widest">
             {(["3d", "2d"] as const).map((v) => (
               <button key={v} type="button" onClick={() => pickView(v)}
-                className={`rounded-md px-3 py-1 font-semibold ${view === v ? "bg-[var(--accent)] text-white" : "text-zinc-400 hover:text-zinc-200"}`}>
-                {v === "3d" ? "3D lab" : "2D map"}
+                className={`px-3 py-1 font-semibold ${view === v ? "bg-[var(--accent)] text-white shadow-[0_0_14px_var(--accent)]" : "text-zinc-400 hover:text-zinc-200"}`}>
+                {v === "3d" ? "3D station" : "2D map"}
               </button>
             ))}
           </div>
         </div>
         {view === "3d" ? (
-          <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-zinc-800 bg-[#05060c] shadow-[0_0_60px_-20px_var(--accent)] sm:aspect-[16/10]">
-            <Lab3D agents={world.agents} selected={selected} onSelect={setSelected} onFail={() => pickView("2d")} />
+          <div className="hud-frame relative aspect-[3/4] w-full overflow-hidden border border-zinc-800 bg-[#03030c] shadow-[0_0_60px_-20px_var(--accent)] sm:aspect-[16/10]">
+            <Lab3D agents={world.agents} reviews={world.pendingReviews} selected={selected} onSelect={setSelected} onFail={() => pickView("2d")} />
           </div>
         ) : (
         <div className="base-floor base-scan relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-zinc-800 shadow-[0_0_60px_-20px_var(--accent)]">
@@ -176,7 +180,7 @@ export function CommandBase({ initial }: { initial: World }) {
           )}
         </div>
         )}
-        <p className="text-xs text-zinc-500">Live · updates every few seconds · {view === "3d" ? "drag to look around, pinch or scroll to zoom, tap a robot to follow it" : "tap an agent to follow it"}</p>
+        <p className="font-mono text-[11px] text-zinc-500"><span className="text-[var(--cyan)]">● LIVE</span> · updates every few seconds · {view === "3d" ? "drag to look around, pinch or scroll to zoom, tap a robot or its screen to follow it" : "tap an agent to follow it"}</p>
       </div>
 
       {/* side panel */}
