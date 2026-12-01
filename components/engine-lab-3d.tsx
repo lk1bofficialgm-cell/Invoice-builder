@@ -195,7 +195,7 @@ export function EngineLab3D(props: Props) {
     bay.group.position.set(-2.6, 0, -0.9);
     scene.add(bay.group);
     add(P.holoGlobe(), 3.4, 2.6, 0, 1.2);
-    add(P.monitorDesk(), 2.0, -2.9); add(P.monitorDesk(), -3.4, -3.0, 0.25);
+    add(P.monitorDesk(), 2.0, -2.9); add(P.monitorDesk(), -5.0, -3.0, 0.25);
     add(P.robotArm(), 4.9, -1.0, -0.6, 1.2); add(P.kiosk(), 6.6, -2.0, -Math.PI / 2);
     add(P.crate("cyan"), -6.4, 4.4, 0.3); add(P.crate("violet", 0.8), -6.4, 4.4, -0.2).position.y = 0.62; add(P.crate("violet"), 6.3, 4.3, -0.4);
     add(P.hazardBarrel(), -5.3, 4.6); add(P.hazardBarrel(), 5.2, 4.5);
@@ -206,7 +206,7 @@ export function EngineLab3D(props: Props) {
     // ---------- the engine crew at their stations ----------
     const spots: Record<string, { x: number; z: number; ry: number; pose: Pose }> = {
       Daichi: { x: 2.0, z: -2.1, ry: Math.PI, pose: "computer" },
-      Tetsu: { x: -3.2, z: -2.2, ry: Math.PI + 0.25, pose: "computer" },
+      Tetsu: { x: -4.8, z: -2.2, ry: Math.PI + 0.25, pose: "computer" },
       Hikari: { x: -2.6 + bay.operator.x, z: -0.9 + bay.operator.z, ry: bay.operator.ry, pose: "interact" },
       Hayate: { x: 4.1, z: 0.2, ry: -2.4, pose: "lab" },
     };
