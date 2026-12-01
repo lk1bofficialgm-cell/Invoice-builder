@@ -169,7 +169,7 @@ export function EngineLab3D(props: Props) {
     big.mesh.position.set(1.6, 2.25, -D / 2 + 0.24); scene.add(big.mesh);
     scene.add(P.labBox(3.8, 2.1, 0.12, P.LabMat.trim, 1.6, 2.25, -D / 2 + 0.17, 0.03));
     const speed = makeInfoScreen("#a855f7", 1.6, 1.0);
-    const stand = new THREE.Group(); stand.position.set(4.9, 0, 2.6); stand.rotation.y = 0.25; scene.add(stand);
+    const stand = new THREE.Group(); stand.position.set(6.3, 0, 2.2); stand.rotation.y = -0.15; scene.add(stand);
     stand.add(P.labBox(0.14, 1.6, 0.14, P.LabMat.dark, 0, 0.8, 0, 0.03), P.labBox(0.6, 0.08, 0.5, P.LabMat.dark, 0, 0.04, 0, 0.02), P.labBox(1.7, 1.1, 0.08, P.LabMat.trim, 0, 2.05, 0, 0.02));
     speed.mesh.position.set(0, 2.05, 0.05); stand.add(speed.mesh);
     const paint = () => {
