@@ -5,10 +5,18 @@ import * as THREE from "three";
 import type { RoomId } from "@/lib/brain/stations";
 import { makeWorkbench } from "./lab-workbenches";
 import * as P from "./lab-props";
+import { fontBody, fontDisplay, fontMono, labFontsReady } from "./lab-fonts";
+import { DEFAULT_QUALITY, makeDataScreen, type DataScreen, type ScreenQuality } from "./lab-screens";
+
+/** A spot in a room where the desk model goes. The built-in bench stays until the model has loaded. */
+export type DeskSlot = { room: RoomId; color: string; slot: THREE.Group; bench: THREE.Group; live: { on: boolean } };
 
 export type Kit = {
   anim: ((t: number, dt: number) => void)[];
-  screens: Partial<Record<RoomId, InfoScreen>>;
+  screens: Partial<Record<RoomId, DataScreen>>;
+  desks: DeskSlot[];
+  /** How sharp to draw screens (lower on phones). */
+  quality?: ScreenQuality;
 };
 
 const TAU = Math.PI * 2;
@@ -34,7 +42,7 @@ function at<T extends THREE.Object3D>(o: T, x: number, y: number, z: number, ry 
   return o;
 }
 
-// ---------- small live info screen (room status) ----------
+// ---------- small live info screen (used by the Engine Lab and Model Bay) ----------
 export type InfoScreen = { mesh: THREE.Mesh; draw: (title: string, lines: string[], big?: string) => void };
 export function makeInfoScreen(color: string, w = 2.4, h = 1.35): InfoScreen {
   const W = 512, H = Math.round((512 * h) / w);
@@ -45,69 +53,89 @@ export function makeInfoScreen(color: string, w = 2.4, h = 1.35): InfoScreen {
   tex.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   let last = "";
+  let args: [string, string[], string | undefined] | null = null;
+  function paint(title: string, lines: string[], big?: string) {
+    g.fillStyle = "#070618"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "rgba(255,255,255,0.03)";
+    for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 1);
+    g.fillStyle = color; g.fillRect(0, 0, W, 6);
+    g.fillStyle = color;
+    g.font = fontMono(21, 600);
+    g.fillText(title.toUpperCase(), 20, 42);
+    let y = 70;
+    if (big) {
+      g.fillStyle = "#fff";
+      g.font = fontDisplay(72, 800);
+      g.fillText(big, 20, y + 56);
+      y += 84;
+    }
+    g.font = fontBody(22, 500);
+    for (const line of lines) {
+      if (y > H - 14) break;
+      g.fillStyle = "#cfcaf5";
+      let t = line;
+      while (g.measureText(t).width > W - 40 && t.length > 4) t = t.slice(0, -2);
+      g.fillText(t === line ? t : t + "…", 20, y + 22);
+      y += 32;
+    }
+    tex.needsUpdate = true;
+  }
+  // text drawn before the app's fonts arrive is drawn again once they do
+  labFontsReady().then(() => { if (args) paint(...args); });
   return {
     mesh,
     draw(title, lines, big) {
       const key = title + lines.join("|") + big;
       if (key === last) return;
       last = key;
-      g.fillStyle = "#070618"; g.fillRect(0, 0, W, H);
-      g.fillStyle = "rgba(255,255,255,0.03)";
-      for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 1);
-      g.fillStyle = color; g.fillRect(0, 0, W, 6);
-      g.fillStyle = color;
-      g.font = "600 24px 'JetBrains Mono', ui-monospace, monospace";
-      g.fillText(title.toUpperCase(), 20, 42);
-      let y = 70;
-      if (big) {
-        g.fillStyle = "#fff";
-        g.font = "700 64px 'Chakra Petch', 'Segoe UI', sans-serif";
-        g.fillText(big, 20, y + 56);
-        y += 84;
-      }
-      g.font = "22px 'IBM Plex Sans', 'Segoe UI', sans-serif";
-      for (const line of lines) {
-        if (y > H - 14) break;
-        g.fillStyle = "#cfcaf5";
-        let t = line;
-        while (g.measureText(t).width > W - 40 && t.length > 4) t = t.slice(0, -2);
-        g.fillText(t === line ? t : t + "…", 20, y + 22);
-        y += 32;
-      }
-      tex.needsUpdate = true;
+      args = [title, lines, big];
+      paint(title, lines, big);
     },
   };
 }
 
-/** Screen on a post, facing the center. */
-function screenStand(g: THREE.Group, s: InfoScreen, x: number, z: number, y = 2.3) {
+/** A room data screen on a post, facing the center (turn it with ry). */
+function screenStand(g: THREE.Group, kit: Kit, room: RoomId, color: string, x: number, z: number, y = 2.3, w = 2.4, h = 1.35, ry = 0) {
+  const s = makeDataScreen(color, w, h, kit.quality ?? DEFAULT_QUALITY);
+  kit.screens[room] = s;
+  const stand = new THREE.Group();
+  stand.position.set(x, 0, z);
+  stand.rotation.y = ry;
   const post = cyl(0.05, 0.07, y - 0.6, metalMid(), 8);
-  post.position.set(x, (y - 0.6) / 2, z - 0.08);
-  g.add(post);
-  const frame = box(2.55, 1.5, 0.08, metalDark(), x, y, z - 0.06);
-  g.add(frame);
-  s.mesh.position.set(x, y, z);
-  g.add(s.mesh);
+  post.position.set(0, (y - 0.6) / 2, -0.08);
+  stand.add(post);
+  stand.add(box(w + 0.15, h + 0.15, 0.08, metalDark(), 0, y, -0.06));
+  // light bar under the screen in the room's colour, and two on the back so it isn't a blank slab from behind
+  const lit = glow(color, 2.4);
+  for (const [bw, by, bz] of [[w * 0.7, y - h / 2 - 0.11, -0.03], [w * 0.5, y + h * 0.22, -0.105], [w * 0.28, y + h * 0.08, -0.105]]) {
+    const bar = box(bw, 0.035, 0.03, lit, 0, by, bz);
+    bar.castShadow = false;
+    stand.add(bar);
+  }
+  s.mesh.position.set(0, y, 0);
+  stand.add(s.mesh);
+  g.add(stand);
+  return s;
 }
 
 // ---------- room floor pad ----------
 export function roomPad(g: THREE.Group, color: string) {
   const col = new THREE.Color(color);
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.75, 3.75, 0.08, 6), new THREE.MeshStandardMaterial({ color: 0x12142a, metalness: 0.7, roughness: 0.4 }));
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.75, 3.75, 0.08, 6), new THREE.MeshStandardMaterial({ color: 0x10122a, metalness: 0.6, roughness: 0.4 }));
   pad.rotation.y = Math.PI / 6;
   pad.position.y = 0.04;
   pad.receiveShadow = true;
   g.add(pad);
-  const edgePts = Array.from({ length: 7 }, (_, i) => {
-    const a = (i / 6) * TAU + Math.PI / 6 + Math.PI / 2;
-    return new THREE.Vector3(Math.cos(a) * 3.75, 0.09, Math.sin(a) * 3.75);
-  });
-  const edge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(edgePts), new THREE.LineBasicMaterial({ color: col.clone().multiplyScalar(1.6), toneMapped: false }));
+  // glowing hexagon edge
+  const edge = new THREE.Mesh(new THREE.RingGeometry(3.66, 3.75, 6, 1), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(1.5), toneMapped: false }));
+  edge.rotation.x = -Math.PI / 2;
+  edge.rotation.z = Math.PI / 6;
+  edge.position.y = 0.085;
   g.add(edge);
-  const inner = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.16, 6), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, toneMapped: false }));
+  const inner = new THREE.Mesh(new THREE.RingGeometry(3.3, 3.33, 6, 1), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.3, toneMapped: false }));
   inner.rotation.x = -Math.PI / 2;
   inner.rotation.z = Math.PI / 6;
-  inner.position.set(0, 0.09, 1.8);
+  inner.position.y = 0.085;
   g.add(inner);
 }
 
@@ -115,7 +143,18 @@ function bench(kit: Kit, g: THREE.Group, kind: Parameters<typeof makeWorkbench>[
   const b = makeWorkbench(kind, accent);
   at(b.group, x, y, z, ry);
   g.add(b.group);
-  kit.anim.push((t) => b.update(t));
+  const live = { on: true };
+  kit.anim.push((t) => { if (live.on) b.update(t); });
+  return { group: b.group, live };
+}
+
+/** A bench that the desk model replaces once it has loaded. */
+function deskSpot(kit: Kit, g: THREE.Group, room: RoomId, kind: Parameters<typeof makeWorkbench>[0], color: string, x: number, z: number, ry = 0) {
+  const b = bench(kit, g, kind, color, x, z, ry);
+  const slot = new THREE.Group();
+  at(slot, x, 0, z, ry);
+  g.add(slot);
+  kit.desks.push({ room, color, slot, bench: b.group, live: b.live });
 }
 
 // ---------- rooms ----------
@@ -161,8 +200,7 @@ const BUILD: Record<RoomId, (g: THREE.Group, kit: Kit, color: string) => void> =
       g.add(b);
       return b;
     });
-    kit.screens.war = makeInfoScreen(color);
-    screenStand(g, kit.screens.war, 0, -2.9, 2.5);
+    screenStand(g, kit, "war", color, 0, -2.9, 2.6);
     kit.anim.push((t) => {
       holo.rotation.y = t * 0.7; holo.rotation.x = Math.sin(t * 0.5) * 0.3;
       blips.forEach((b, i) => b.position.set(Math.cos(t * 0.4 + i * 1.6) * (0.5 + i * 0.2), 1.08, -1 + Math.sin(t * 0.4 + i * 1.6) * (0.5 + i * 0.2)));
@@ -186,18 +224,18 @@ const BUILD: Record<RoomId, (g: THREE.Group, kit: Kit, color: string) => void> =
       }
     }
     kit.anim.push((t) => cores.forEach((m, i) => { m.emissiveIntensity = 2 + Math.sin(t * 2 + i) * 0.8; }));
+    screenStand(g, kit, "archives", color, 2.55, -0.2, 1.95, 1.9, 1.1, -0.5);
   },
 
   // Content screens + a docked spaceship
   publishing(g, kit, color) {
-    kit.screens.publishing = makeInfoScreen(color);
-    screenStand(g, kit.screens.publishing, -1.6, -2.2, 2.3);
+    screenStand(g, kit, "publishing", color, -1.6, -2.2, 2.3);
     // landing pad
     const pad = cyl(1.5, 1.6, 0.12, metalMid(), 32); pad.position.set(1.3, 0.06, -1.4); g.add(pad);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.03, 6, 48), glow(color, 2)); ring.rotation.x = Math.PI / 2; ring.position.set(1.3, 0.14, -1.4); g.add(ring);
     // ship
     const ship = new THREE.Group();
-    const hull = std(0xd9dce8, 0.3, 0.6);
+    const hull = std(0xaab0c4, 0.35, 0.6);
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.5, 6, 16), hull); body.rotation.x = Math.PI / 2; body.castShadow = true; ship.add(body);
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.6, 16), hull); nose.rotation.x = Math.PI / 2; nose.position.z = 1.2; ship.add(nose);
     const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 10, 0, TAU, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x3ff0ff, roughness: 0.05, transmission: 0.5, transparent: true, opacity: 0.8 }));
@@ -216,7 +254,7 @@ const BUILD: Record<RoomId, (g: THREE.Group, kit: Kit, color: string) => void> =
 
   // Code bench + test chamber
   workshop(g, kit, color) {
-    bench(kit, g, "code", color, -1.4, -1.4, 0);
+    deskSpot(kit, g, "workshop", "code", color, -1.4, -1.4);
     g.add(at(cyl(0.9, 1, 0.18, metalMid(), 32), 1.8, 0.09, -1.5));
     const ch = cyl(0.75, 0.75, 2.2, glass(), 32); ch.position.set(1.8, 1.3, -1.5); ch.castShadow = false; g.add(ch);
     g.add(at(cyl(0.85, 0.85, 0.12, metalLight(), 32), 1.8, 2.45, -1.5));
@@ -276,8 +314,7 @@ const BUILD: Record<RoomId, (g: THREE.Group, kit: Kit, color: string) => void> =
       g.add(b);
       return b;
     });
-    kit.screens.factory = makeInfoScreen(color);
-    screenStand(g, kit.screens.factory, 1.1, -2.4, 2.4);
+    screenStand(g, kit, "factory", color, 1.1, -2.4, 2.4);
     kit.anim.push((t) => {
       part.rotation.y = t * 0.8; part.rotation.x = t * 0.3;
       plateMat.emissiveIntensity = 1 + Math.sin(t * 5) * 0.4;
@@ -287,13 +324,11 @@ const BUILD: Record<RoomId, (g: THREE.Group, kit: Kit, color: string) => void> =
 
   // Desk + satellite dish + inbox screen
   comms(g, kit, color) {
-    bench(kit, g, "write", color, -0.9, -1.2, 0);
+    deskSpot(kit, g, "comms", "write", color, -0.9, -1.2);
     const pole = cyl(0.06, 0.08, 2.4, metalLight()); pole.position.set(1.9, 1.2, -1.9); g.add(pole);
     const dish = new THREE.Mesh(new THREE.SphereGeometry(0.75, 24, 12, 0, TAU, 0, Math.PI / 3.2), new THREE.MeshStandardMaterial({ color: 0xcfd6e6, metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide }));
     dish.position.set(1.9, 2.6, -1.9); dish.rotation.x = -Math.PI / 2 + 0.6; dish.castShadow = true; g.add(dish);
-    kit.screens.comms = makeInfoScreen(color, 1.9, 1.1);
-    kit.screens.comms.mesh.scale.setScalar(1);
-    screenStand(g, kit.screens.comms, 1.6, -0.2, 1.9);
+    screenStand(g, kit, "comms", color, 1.75, -0.4, 1.95, 1.9, 1.1, -0.35);
     kit.anim.push((t) => { dish.rotation.z = Math.sin(t * 0.4) * 0.6; });
   },
 
@@ -308,6 +343,7 @@ const BUILD: Record<RoomId, (g: THREE.Group, kit: Kit, color: string) => void> =
     bell.position.set(1.2, 1.17, -1.1); g.add(bell);
     const strip = box(3.6, 0.06, 0.04, glow(color, 3), 0, 0.9, -0.74); g.add(strip);
     bench(kit, g, "review", color, -0.3, -1.2, 0, 1.14);
+    screenStand(g, kit, "review", color, 2.55, -0.3, 1.95, 1.9, 1.1, -0.5);
   },
 
   // Vault door, gold stacks, money screen
@@ -332,8 +368,7 @@ const BUILD: Record<RoomId, (g: THREE.Group, kit: Kit, color: string) => void> =
     }
     const bar = box(0.5, 0.18, 0.24, gold, 1.5, 0.09, -0.9); g.add(bar);
     g.add(box(0.5, 0.18, 0.24, gold, 1.5, 0.27, -0.9));
-    kit.screens.treasury = makeInfoScreen(color);
-    screenStand(g, kit.screens.treasury, 1.3, -2.4, 2.4);
+    screenStand(g, kit, "treasury", color, 1.3, -2.4, 2.4);
     kit.anim.push((t) => { wheel.rotation.z = Math.sin(t * 0.3) * 0.5; });
   },
 };
@@ -346,7 +381,7 @@ const DRESS: Record<RoomId, (g: THREE.Group, a: Kit["anim"]) => void> = {
   archives(g, a) { P.place(g, a, P.shelf(), -2.5, 0.9, 1.0); P.place(g, a, P.plant(), 2.8, 0.9); },
   publishing(g, a) { P.place(g, a, P.plant(), -2.8, 0.9); P.place(g, a, P.kiosk(), 2.6, 0.7, -0.6); },
   workshop(g, a) { P.place(g, a, P.robotArm(), -2.4, 0.7, 0.6); P.place(g, a, P.crate("cyan"), 2.6, 0.9, -0.4); P.place(g, a, P.hazardBarrel(), 2.9, 0.1); },
-  quarters(g, a) { P.place(g, a, P.plant(), -2.8, 0.9); P.place(g, a, P.lightPillar("violet"), 2.9, 0.8); },
+  quarters(g, a) { P.place(g, a, P.plant(), -3.0, -1.7); P.place(g, a, P.lightPillar("violet"), 3.1, -1.0); },
   factory(g, a) { P.place(g, a, P.robotArm(), 2.6, 0.8, -0.8); P.place(g, a, P.hazardBarrel(), -2.8, 0.6); P.place(g, a, P.hazardBarrel(), -2.4, 1.15); },
   comms(g, a) { P.place(g, a, P.securityCam(), 2.7, 0.6, -0.6); P.place(g, a, P.lightPillar("cyan"), -2.8, 0.7); },
   review(g, a) { P.place(g, a, P.kiosk(), -2.6, 0.7, 0.5); P.place(g, a, P.plant(), 2.8, 0.8); },
@@ -362,30 +397,51 @@ export function buildRoom(id: RoomId, color: string, kit: Kit) {
   return g;
 }
 
-// ---------- the Station Chief's platform in the middle ----------
-export function chiefPlatform(scene: THREE.Scene, accent: number, kit: Kit) {
+// ---------- the command deck in the middle: a low dais with the command table ----------
+export const DECK = { radius: 3.7, height: 0.2, tableRadius: 1.6, tableHeight: 1.5 };
+
+export function commandDeck(scene: THREE.Scene, accent: number, kit: Kit) {
   const g = new THREE.Group();
-  const base = cyl(2.2, 2.5, 0.35, metalMid(), 48); base.position.y = 0.17; g.add(base);
-  const top = cyl(2.05, 2.05, 0.04, new THREE.MeshStandardMaterial({ color: 0x1a1640, metalness: 0.6, roughness: 0.3 }), 48); top.position.y = 0.37; g.add(top);
+  const base = cyl(DECK.radius, DECK.radius + 0.3, DECK.height, metalMid(), 64); base.position.y = DECK.height / 2; base.castShadow = false; g.add(base);
+  const top = cyl(DECK.radius - 0.16, DECK.radius - 0.16, 0.03, new THREE.MeshStandardMaterial({ color: 0x141033, metalness: 0.7, roughness: 0.25 }), 64);
+  top.position.y = DECK.height + 0.005; top.castShadow = false; g.add(top);
   const ringMat = glow(accent, 3);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.04, 8, 96), ringMat); ring.rotation.x = Math.PI / 2; ring.position.y = 0.38; g.add(ring);
-  const inner = new THREE.Mesh(new THREE.RingGeometry(0.9, 0.95, 48), new THREE.MeshBasicMaterial({ color: 0x3ff0ff, transparent: true, opacity: 0.6, toneMapped: false }));
-  inner.rotation.x = -Math.PI / 2; inner.position.y = 0.4; g.add(inner);
-  // orbiting mini screens around the chief
-  const minis: THREE.Mesh[] = [];
-  for (let i = 0; i < 4; i++) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.32), new THREE.MeshBasicMaterial({ color: i % 2 ? 0x3ff0ff : 0x8b5cf6, transparent: true, opacity: 0.35, side: THREE.DoubleSide, toneMapped: false }));
-    g.add(m);
-    minis.push(m);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(DECK.radius - 0.08, 0.045, 8, 96), ringMat); ring.rotation.x = Math.PI / 2; ring.position.y = DECK.height + 0.02; g.add(ring);
+  const inner = new THREE.Mesh(new THREE.RingGeometry(2.25, 2.3, 64), new THREE.MeshBasicMaterial({ color: 0x3ff0ff, transparent: true, opacity: 0.55, toneMapped: false }));
+  inner.rotation.x = -Math.PI / 2; inner.position.y = DECK.height + 0.03; g.add(inner);
+  // tick marks around the edge, like a compass
+  const tickMat = new THREE.MeshBasicMaterial({ color: 0x3ff0ff, transparent: true, opacity: 0.5, toneMapped: false });
+  const ticks = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.03, 0.3), tickMat, 40);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * TAU;
+    e.set(-Math.PI / 2, 0, -a + Math.PI / 2, "YXZ");
+    m4.compose(new THREE.Vector3(Math.cos(a) * 3.05, DECK.height + 0.03, Math.sin(a) * 3.05), q.setFromEuler(e), new THREE.Vector3(1, i % 4 ? 1 : 1.8, 1));
+    ticks.setMatrixAt(i, m4);
   }
+  g.add(ticks);
+
+  // stand-in table until the command table model arrives (or if it never does)
+  const table = new THREE.Group();
+  const standIn = new THREE.Group();
+  const ped = cyl(0.55, 0.8, DECK.tableHeight - 0.14, metalDark(), 24); ped.position.y = (DECK.tableHeight - 0.14) / 2; standIn.add(ped);
+  const slab = cyl(DECK.tableRadius, DECK.tableRadius - 0.12, 0.14, metalMid(), 48); slab.position.y = DECK.tableHeight - 0.07; standIn.add(slab);
+  const lens = cyl(0.3, 0.3, 0.03, glow(0x3ff0ff, 2.5), 24); lens.position.y = DECK.tableHeight + 0.015; lens.castShadow = false; standIn.add(lens);
+  table.add(standIn);
+  table.position.y = DECK.height;
+  g.add(table);
+
   scene.add(g);
-  kit.anim.push((t) => {
-    ringMat.emissiveIntensity = 2.5 + Math.sin(t * 2) * 0.7;
-    minis.forEach((m, i) => {
-      const a = t * 0.4 + (i / 4) * TAU;
-      m.position.set(Math.cos(a) * 1.5, 2.9 + Math.sin(t + i) * 0.1, Math.sin(a) * 1.5);
-      m.lookAt(0, 2.9, 0);
-    });
-  });
-  return { height: 0.4 };
+  kit.anim.push((t) => { ringMat.emissiveIntensity = 2.6 + Math.sin(t * 2) * 0.6; });
+  return {
+    group: g,
+    /** Swap the stand-in for the real command table model. */
+    setTable(model: { group: THREE.Group; width: number; depth: number }) {
+      table.remove(standIn);
+      standIn.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); } });
+      // the model is 1 unit tall: stretch it to the table's footprint and height
+      model.group.scale.set((DECK.tableRadius * 2) / model.width, DECK.tableHeight, (DECK.tableRadius * 2) / model.depth);
+      table.add(model.group);
+    },
+  };
 }

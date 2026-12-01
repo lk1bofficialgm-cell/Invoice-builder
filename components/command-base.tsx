@@ -81,6 +81,7 @@ export function CommandBase({ initial }: { initial: World }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [, tick] = useState(0);
   const [view, setView] = useState<"3d" | "2d">("3d");
+  const [full, setFull] = useState(false); // the 3D station fills the whole window
 
   useEffect(() => {
     try {
@@ -108,6 +109,14 @@ export function CommandBase({ initial }: { initial: World }) {
       clearInterval(clock);
     };
   }, []);
+
+  // while the station fills the window, the page behind it doesn't scroll
+  useEffect(() => {
+    if (!full) return;
+    const was = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = was; };
+  }, [full]);
 
   const placed = useMemo(() => {
     const groups: Partial<Record<RoomId, string[]>> = {};
@@ -147,8 +156,8 @@ export function CommandBase({ initial }: { initial: World }) {
           </div>
         </div>
         {view === "3d" ? (
-          <div className="hud-frame relative aspect-[3/4] w-full overflow-hidden border border-zinc-800 bg-[#03030c] shadow-[0_0_60px_-20px_var(--accent)] sm:aspect-[16/10]">
-            <Lab3D agents={world.agents} reviews={world.pendingReviews} ops={world.ops} selected={selected} onSelect={setSelected} onFail={() => pickView("2d")} />
+          <div className={full ? "fixed inset-0 z-[70] bg-[#03030c]" : "hud-frame relative aspect-[3/4] w-full overflow-hidden border border-zinc-800 bg-[#03030c] shadow-[0_0_60px_-20px_var(--accent)] sm:aspect-[16/10]"}>
+            <Lab3D agents={world.agents} reviews={world.pendingReviews} ops={world.ops} selected={selected} onSelect={setSelected} onFail={() => { setFull(false); pickView("2d"); }} full={full} onFull={setFull} />
           </div>
         ) : (
         <div className="station-map-wrap space-y-3">
@@ -250,7 +259,7 @@ export function CommandBase({ initial }: { initial: World }) {
           )}
         </div>
         )}
-        <p className="font-mono text-[11px] text-zinc-500"><span className="text-[var(--cyan)]">● LIVE</span> · {view === "3d" ? "updates every few seconds · drag to look around, pinch or scroll to zoom, tap a robot or its screen to follow it" : "tap an agent to follow it · tap a room sign to open that room"}</p>
+        <p className="font-mono text-[11px] text-zinc-500"><span className="text-[var(--cyan)]">● LIVE</span> · {view === "3d" ? "updates every few seconds · drag to look around · pinch or scroll to zoom · tap a room, an agent or a screen to fly to it" : "tap an agent to follow it · tap a room sign to open that room"}</p>
       </div>
 
       {/* side panel */}
