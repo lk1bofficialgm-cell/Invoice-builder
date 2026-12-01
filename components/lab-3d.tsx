@@ -643,6 +643,17 @@ export default function Lab3D({ agents, reviews = 0, ops, selected, onSelect, on
           const a = (i % 2 ? -1 : 1) * (0.72 + Math.floor(i / 2) * 0.75);
           b.target.set(Math.sin(a) * (DECK.tableRadius + 1.05), 0, Math.cos(a) * (DECK.tableRadius + 1.05));
           b.face = 0;
+        } else if (room === "quarters" && g.length > 4) {
+          // a big off-duty crowd fans out along the deck on the lounge side instead of bunching up in the room
+          const mid = (ROOMS.quarters.angle * Math.PI) / 180;
+          const two = g.length > 6;
+          const outer = two ? Math.ceil(g.length / 2) : g.length;
+          const inRing = i < outer ? i : i - outer;
+          const count = i < outer ? outer : g.length - outer;
+          const r = i < outer ? RING - 3.5 : RING - 6.3;
+          const ang = mid + (inRing - (count - 1) / 2) * (2.6 / r);
+          b.target.set(Math.cos(ang) * r, 0, Math.sin(ang) * r);
+          b.face = Math.atan2(-Math.cos(ang), -Math.sin(ang));
         } else {
           const spot = roomSpot(room);
           // rows in front of the machines; a crowd makes more rows, each shifted half a step
