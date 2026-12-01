@@ -51,6 +51,7 @@ export default async function EngineLabPage() {
         <div className="mt-4 flex flex-wrap gap-2">
           <a href={`${GAME}?gpu=webgpu`} target="_blank" rel="noreferrer" className="btn-primary min-h-11 px-4">Play on the new engine</a>
           <a href={GAME} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 px-4">Play on the old engine</a>
+          <Link href="/model-bay" className="btn-secondary min-h-11 px-4">Watch Hikari model live ✦</Link>
         </div>
       </section>
 

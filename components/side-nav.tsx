@@ -24,6 +24,7 @@ const SECTIONS = (builderId: string): { title: string; links: NavLink[] }[] => [
     { href: "/council", label: "Council", icon: "⚖" },
     { href: "/autopilot", label: "Autopilot", icon: "▶" },
     { href: "/engine-lab", label: "Engine Lab", icon: "⚙" },
+    { href: "/model-bay", label: "Model Bay", icon: "✦" },
     { href: `/agents/${builderId}/chat`, label: "Station Chief", icon: "⌘" },
   ] },
   { title: "Rooms", links: [
