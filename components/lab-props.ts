@@ -284,3 +284,7 @@ export function place(parent: THREE.Object3D, anim: ((t: number, dt: number) => 
   if (p.update) anim.push((t) => p.update!(t));
   return p.group;
 }
+
+// Building blocks for whole rooms (walls, trims) in the same style
+export const LabMat = M;
+export { rbox as labBox, strip as labStrip, uiScreen as labScreen };

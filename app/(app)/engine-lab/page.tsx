@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { EngineLab3D } from "@/components/engine-lab-3d";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export default async function EngineLabPage() {
   const [tasks, bench, crew] = await Promise.all([
     prisma.engineTask.findMany({ orderBy: [{ order: "asc" }, { createdAt: "asc" }] }),
     prisma.engineBench.findMany({ orderBy: { createdAt: "desc" }, take: 12 }),
-    prisma.agent.findMany({ where: { name: { in: ENGINE_CREW } }, select: { id: true, name: true, emoji: true, status: true, statusDetail: true } }),
+    prisma.agent.findMany({ where: { name: { in: ENGINE_CREW } }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, emoji: true, status: true, statusDetail: true } }),
   ]);
   const done = tasks.filter((t) => t.status === "done").length;
   const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
@@ -31,6 +32,13 @@ export default async function EngineLabPage() {
         <h1 className="font-display text-2xl font-bold md:text-3xl">Engine <span className="accent-text">Lab</span></h1>
         <p className="text-sm text-zinc-400">The crew is moving Embervale to a next-gen graphics engine (WebGPU): real-time shadows, better light, more monsters on screen. The old engine stays as a backup on devices that can&apos;t run the new one.</p>
       </div>
+
+      <EngineLab3D
+        pct={pct}
+        tasks={tasks.map((t) => ({ title: t.title, status: t.status, owner: t.owner }))}
+        bench={bench.map((b) => ({ renderer: b.renderer, device: b.device, fps: b.fps, drawCalls: b.drawCalls }))}
+        crew={crew.map((a) => ({ name: a.name, status: a.status, statusDetail: a.statusDetail }))}
+      />
 
       <section className="card p-5">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
