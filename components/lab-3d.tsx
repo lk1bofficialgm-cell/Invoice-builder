@@ -16,6 +16,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ROOMS, STATIONS, station, type RoomId, type Status } from "@/lib/brain/stations";
 import type { WorldAgent, StationOps } from "@/lib/brain/world";
 import { buildRoom, chiefPlatform, type Kit } from "./station-rooms";
+import * as LP from "./lab-props";
 import { makeChibi, lookFor, poseFor, type Chibi } from "./chibi";
 import { buildSpace, buildShell, lobbyBeams, makeAgentScreen, makeHoloStatus, type ScreenAgent } from "./station-parts";
 
@@ -102,7 +103,8 @@ export default function Lab3D({ agents, reviews = 0, ops, selected, onSelect, on
       propsRef.current.onFail();
       return;
     }
-    const small = host.clientWidth < 700;
+    // phones (narrow or tall) get the high overview; the dashboard panel and desktop get a closer view
+    const small = host.clientWidth < 520 || host.clientHeight > host.clientWidth * 1.1;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.5 : 2));
     renderer.setSize(host.clientWidth, host.clientHeight);
     renderer.shadowMap.enabled = true;
@@ -123,7 +125,7 @@ export default function Lab3D({ agents, reviews = 0, ops, selected, onSelect, on
 
     const camera = new THREE.PerspectiveCamera(small ? 50 : 40, host.clientWidth / host.clientHeight, 0.1, 400);
     // phones: higher and more top-down so the whole station fits a tall screen
-    if (small) camera.position.set(0, 46, 24); else camera.position.set(0, 21, 29);
+    if (small) camera.position.set(0, 46, 24); else camera.position.set(0, 16.5, 23.5);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 1, 0.5);
     controls.enableDamping = true;
@@ -202,6 +204,18 @@ export default function Lab3D({ agents, reviews = 0, ops, selected, onSelect, on
       o.position.set(0, y, 0);
       parent.add(o);
       return el;
+    }
+
+    // Light pillars and stasis tubes between neighbouring rooms (lab kit)
+    {
+      const angs = (Object.keys(ROOMS) as RoomId[]).map((id) => ROOMS[id].angle).sort((a, b) => a - b);
+      angs.forEach((a, i) => {
+        const b = angs[(i + 1) % angs.length] + (i + 1 === angs.length ? 360 : 0);
+        const mid = (((a + b) / 2) * Math.PI) / 180;
+        const r = i % 3 === 0 ? 15.2 : 9.4;
+        const prop = i % 3 === 0 ? LP.stasisTube(i % 2 ? "violet" : "cyan", 2.2) : LP.lightPillar(i % 2 ? "cyan" : "violet", 1.6);
+        LP.place(scene, kit.anim, prop, Math.cos(mid) * r, Math.sin(mid) * r, -mid);
+      });
     }
 
     for (const id of Object.keys(ROOMS) as RoomId[]) {

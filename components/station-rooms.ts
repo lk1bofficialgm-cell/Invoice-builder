@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { RoomId } from "@/lib/brain/stations";
 import { makeWorkbench } from "./lab-workbenches";
+import * as P from "./lab-props";
 
 export type Kit = {
   anim: ((t: number, dt: number) => void)[];
@@ -338,10 +339,26 @@ const BUILD: Record<RoomId, (g: THREE.Group, kit: Kit, color: string) => void> =
 };
 
 /** Build one room group at its spot on the ring, facing the center. */
+// Extra props from the lab kit (concept-art style), placed at the sides of each pad so robots keep the middle.
+const DRESS: Record<RoomId, (g: THREE.Group, a: Kit["anim"]) => void> = {
+  research(g, a) { P.place(g, a, P.stasisTube("cyan"), -2.6, 0.5, 0.4); P.place(g, a, P.holoGlobe(), 2.6, 0.7); P.place(g, a, P.lightPillar("cyan"), -2.9, -1.5); },
+  war(g, a) { P.place(g, a, P.securityCam(), -2.6, -1.8, 0.6); P.place(g, a, P.crate("violet"), 2.5, -1.7, -0.3); P.place(g, a, P.kiosk(), 2.7, 0.7, -0.6); },
+  archives(g, a) { P.place(g, a, P.shelf(), -2.5, 0.9, 1.0); P.place(g, a, P.plant(), 2.8, 0.9); },
+  publishing(g, a) { P.place(g, a, P.plant(), -2.8, 0.9); P.place(g, a, P.kiosk(), 2.6, 0.7, -0.6); },
+  workshop(g, a) { P.place(g, a, P.robotArm(), -2.4, 0.7, 0.6); P.place(g, a, P.crate("cyan"), 2.6, 0.9, -0.4); P.place(g, a, P.hazardBarrel(), 2.9, 0.1); },
+  quarters(g, a) { P.place(g, a, P.plant(), -2.8, 0.9); P.place(g, a, P.lightPillar("violet"), 2.9, 0.8); },
+  factory(g, a) { P.place(g, a, P.robotArm(), 2.6, 0.8, -0.8); P.place(g, a, P.hazardBarrel(), -2.8, 0.6); P.place(g, a, P.hazardBarrel(), -2.4, 1.15); },
+  comms(g, a) { P.place(g, a, P.securityCam(), 2.7, 0.6, -0.6); P.place(g, a, P.lightPillar("cyan"), -2.8, 0.7); },
+  review(g, a) { P.place(g, a, P.kiosk(), -2.6, 0.7, 0.5); P.place(g, a, P.plant(), 2.8, 0.8); },
+  treasury(g, a) { P.place(g, a, P.crate("violet"), 2.6, 0.8, -0.3); P.place(g, a, P.crate("violet", 0.75), 2.6, 0.8, 0.2).position.y = 0.62; P.place(g, a, P.securityCam(), -2.8, 0.4, 0.7); },
+};
+
+/** Build one room group at its spot on the ring, facing the center. */
 export function buildRoom(id: RoomId, color: string, kit: Kit) {
   const g = new THREE.Group();
   roomPad(g, color);
   BUILD[id](g, kit, color);
+  DRESS[id]?.(g, kit.anim);
   return g;
 }
 
