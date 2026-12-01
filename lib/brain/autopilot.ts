@@ -85,7 +85,7 @@ export async function runAutopilot(runId: string) {
           agentId: a.id,
           conversationId: convo,
           userText: prompt(round, left, a.name),
-          override: { model: MODEL, effort: EFFORT, searches: 0, deadline: end }, // no web searches: they cost extra
+          override: a.model === "claude-opus-5-5" ? { searches: 0, deadline: end } : { model: MODEL, effort: EFFORT, searches: 0, deadline: end }, // Opus agents (owner picked) keep their model // no web searches: they cost extra
         })) {
           if (ev.type === "conversation") convo = ev.id;
           if (ev.type === "error") { await note(runId, `${a.name}: ${ev.message}`); return; }

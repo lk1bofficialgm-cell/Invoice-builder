@@ -11,7 +11,7 @@
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
-import { askAgent, agentBrief, apiConfigured } from "@/lib/brain/run";
+import { askAgent, agentBrief, apiConfigured, runAgent } from "@/lib/brain/run";
 import { setStatus } from "@/lib/brain/presence";
 import { submitReview } from "@/lib/brain/reviews";
 import { getLearning, repairLearning } from "@/lib/brain/learning";
@@ -271,7 +271,12 @@ const TOOLS = [
     name: "run_agent_on_api",
     description:
       "Have an agent do a task by itself on the Claude API (costs API credits; only works if the app has an API key). Useful to hand off cheap work to Haiku agents.",
-    inputSchema: obj({ agent: s("Agent name"), message: s("The task"), conversation_id: s("Continue an earlier chat") }, ["agent", "message"]),
+    inputSchema: obj({ agent: s("Agent name"), message: s("The task"), conversation_id: s("Continue an earlier chat"), background: { type: "boolean", description: "Run in the background (for long jobs on Opus). Returns right away; read the answer later with agent_reply." } }, ["agent", "message"]),
+  },
+  {
+    name: "agent_reply",
+    description: "Read an agent's latest chat answer (use after run_agent_on_api with background). Says if they're still working.",
+    inputSchema: obj({ agent: s("Agent name"), conversation_id: s("Which chat (default: their newest)") }, ["agent"]),
   },
 ];
 
@@ -790,8 +795,27 @@ async function callTool(name: string, a: Args): Promise<string> {
     case "run_agent_on_api": {
       if (!apiConfigured()) return "The app has no Claude API key yet, so agents can't run on their own. Do the work yourself with become_agent instead.";
       const x = await agentByName(a.agent);
+      if (a.background) {
+        const gen = runAgent({ agentId: x.id, conversationId: a.conversation_id ?? null, userText: String(a.message ?? "") });
+        const first = await gen.next();
+        const cid = !first.done && first.value.type === "conversation" ? first.value.id : "";
+        waitUntil((async () => { for await (const ev of gen) void ev; })().catch(() => {}));
+        return `${x.name} started working in the background. Check back with agent_reply.\n[conversation_id: ${cid}]`;
+      }
       const r = await askAgent(x.id, String(a.message ?? ""), a.conversation_id ?? null);
       return `${r.text || "(no text reply)"}${r.errors.length ? `\nErrors: ${r.errors.join("; ")}` : ""}\n[conversation_id: ${r.conversationId}]`;
+    }
+    case "agent_reply": {
+      const x = await agentByName(a.agent);
+      const c = await prisma.conversation.findFirst({ where: { agentId: x.id, ...(a.conversation_id ? { id: String(a.conversation_id) } : {}) }, orderBy: { updatedAt: "desc" } });
+      if (!c) return `${x.name} has no chats yet.`;
+      const msgs = (c.messages as unknown as { role: string; content: unknown }[]) ?? [];
+      const last = [...msgs].reverse().find((m) => m.role === "assistant");
+      const text = !last ? "" : typeof last.content === "string" ? last.content
+        : (last.content as { type: string; text?: string }[]).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+      const ag = await prisma.agent.findUnique({ where: { id: x.id }, select: { status: true, statusDetail: true } });
+      const busy = ag && ag.status !== "idle";
+      return `${busy ? `${x.name} is still working (${ag?.statusDetail}).` : `${x.name} is done.`}\n\n${text || "(no answer yet)"}\n[conversation_id: ${c.id}]`;
     }
     default:
       throw new Error(`Unknown tool ${name}`);

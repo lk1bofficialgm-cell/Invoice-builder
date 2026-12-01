@@ -87,7 +87,7 @@ export default function AutopilotPage() {
       <div>
         <div className="eyebrow mb-1">Station · Autopilot</div>
         <h1 className="font-display text-2xl font-bold md:text-3xl">Crew <span className="accent-text">on their own</span></h1>
-        <p className="text-sm text-zinc-400">The whole crew works for 3 minutes with nobody steering. Each one takes their Embervale issue, reads the real code, posts concrete fixes and argues it out with the others. Runs on Claude Sonnet. About 50 cents to $1 of Claude credit per session.</p>
+        <p className="text-sm text-zinc-400">The whole crew works for 3 minutes with nobody steering. Each one takes their Embervale issue, reads the real code, posts concrete fixes and argues it out with the others. Runs on Claude Haiku, the cheapest model (Yume uses Opus). A few cents per session.</p>
       </div>
 
       <section className="card flex flex-wrap items-center gap-4 p-4">
