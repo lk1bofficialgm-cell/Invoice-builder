@@ -18,6 +18,8 @@ const config: Config = {
         display: ["var(--font-display)", "var(--font-body)", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
+      // Spacing for uppercase headings and labels stays between 0.04em and 0.08em.
+      letterSpacing: { wide: "0.04em", wider: "0.06em", widest: "0.08em" },
     },
   },
   plugins: [],

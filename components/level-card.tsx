@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AgentIcon } from "./icons";
 import type { Learning, Check } from "@/lib/brain/learning";
 
 const STATE = {
@@ -42,7 +43,7 @@ export function XpChart({ daily }: { daily: number[] }) {
 
 export function LevelBadge({ level, small }: { level: number; small?: boolean }) {
   return (
-    <span className={`inline-grid place-items-center font-display font-bold text-white ${small ? "h-5 min-w-5 px-1 text-[10px]" : "h-14 w-14 text-xl"}`}
+    <span className={`inline-grid place-items-center font-display font-bold text-white ${small ? "h-5 min-w-5 px-1 text-xs" : "h-14 w-14 text-3xl"}`}
       style={{ background: "linear-gradient(135deg, var(--accent), #ff3fb4)", clipPath: "polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)" }}>
       {level}
     </span>
@@ -58,7 +59,7 @@ export function LevelCard({ l, link }: { l: Learning; link?: boolean }) {
         <LevelBadge level={l.level} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-3">
-            <span className="font-display text-lg font-bold">{link ? <Link href={`/agents/${l.agentId}`} className="hover:underline">{l.emoji} {l.name}</Link> : `${l.emoji} ${l.name}`}</span>
+            <span className="inline-flex items-center gap-2 font-display text-2xl font-bold leading-tight"><AgentIcon name={l.name} emoji={l.emoji} size={28} />{link ? <Link href={`/agents/${l.agentId}`} className="hover:underline">{l.name}</Link> : l.name}</span>
             <span className="eyebrow">LV {l.level} · {l.rank}</span>
             <span className="ml-auto font-mono text-[11px] tracking-widest" style={{ color: s.color }}>● {l.health === "ok" ? "LEARNING" : l.health === "warn" ? "NEEDS A LOOK" : "PROBLEM"}</span>
           </div>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { AgentIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function CouncilPage({ searchParams }: { searchParams: { id
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-8">
       <div>
         <div className="eyebrow mb-1">Station · Chamber</div>
-        <h1 className="font-display text-2xl font-bold md:text-3xl">The <span className="accent-text">Council</span></h1>
+        <h1 className="font-display text-4xl font-bold md:text-5xl">The <span className="accent-text">Council</span></h1>
         <p className="text-sm text-zinc-400">Where the crew reports what they found, argues it out and votes. The Station Chief calls the decision; you have the final say.</p>
       </div>
       <div className="grid gap-4 md:grid-cols-[14rem_1fr]">
@@ -42,7 +43,7 @@ export default async function CouncilPage({ searchParams }: { searchParams: { id
           {!c ? <p className="text-zinc-500">Nothing here yet.</p> : (
             <>
               <div className="mb-4 flex flex-wrap items-baseline gap-3">
-                <h2 className="font-display text-xl font-bold">{c.topic}</h2>
+                <h2 className="font-display text-2xl font-bold">{c.topic}</h2>
                 <span className="font-mono text-[11px] tracking-widest" style={{ color: c.status === "open" ? "#4ade80" : "#8983b8" }}>● {c.status.toUpperCase()}</span>
               </div>
               {c.summary && <div className="mb-4 border-l-2 border-[var(--amber)] bg-[var(--amber)]/10 p-3 text-sm"><b className="font-mono text-[11px] tracking-widest text-[var(--amber)]">DECIDED</b><p className="whitespace-pre-wrap">{c.summary}</p></div>}
@@ -51,7 +52,7 @@ export default async function CouncilPage({ searchParams }: { searchParams: { id
                   const k = KIND[p.kind] ?? KIND.say;
                   return (
                     <li key={p.id} className="flex gap-3">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center bg-zinc-900 text-lg" style={{ clipPath: "polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)" }}>{p.agent?.emoji ?? "?"}</span>
+                      <AgentIcon name={p.agent?.name ?? ""} emoji={p.agent?.emoji ?? "?"} size={36} />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-baseline gap-2 text-sm">
                           <b>{p.agent?.name ?? "Someone"}</b>

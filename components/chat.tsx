@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AgentIcon } from "./icons";
 import { teach } from "@/lib/actions";
 import type { Bubble, Part } from "@/lib/brain/display";
 
@@ -120,9 +121,12 @@ export function Chat({ agent, conversationId, initial, apiReady }: Props) {
   return (
     <div className="flex h-[calc(100vh-4rem)] flex-col md:h-screen">
       <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/50 px-4 py-3 backdrop-blur">
-        <div>
-          <div className="eyebrow text-[9px]">Comms channel</div>
-          <div className="font-display text-lg font-semibold">{agent.emoji} {agent.name}</div>
+        <div className="flex min-w-0 items-center gap-3">
+          <AgentIcon name={agent.name} emoji={agent.emoji} size={40} />
+          <div className="min-w-0">
+            <div className="eyebrow text-[9px]">Comms channel</div>
+            <div className="truncate font-display text-2xl font-bold uppercase leading-none tracking-wide">{agent.name}</div>
+          </div>
         </div>
         <div className="flex gap-2">
           {convoId && apiReady && <button onClick={reflect} className="btn-secondary px-3 py-1.5" title="Turn this chat into memories">🪞 Reflect</button>}

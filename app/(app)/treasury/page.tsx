@@ -4,6 +4,7 @@ import { treasury, balances, money } from "@/lib/brain/ops";
 import { addMoney, deleteEntry } from "@/lib/ops-actions";
 import { RoomHeader, Stat } from "@/components/room-header";
 import { ConfirmButton } from "@/components/confirm-button";
+import { AgentTag } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export default async function TreasuryPage() {
             const b = bal.get(a.id) ?? 0;
             return (
               <Link key={a.id} href={`/agents/${a.id}#bank`} className="flex items-center justify-between border border-zinc-800 bg-zinc-950/50 px-3 py-2 hover:border-[var(--accent)]">
-                <span>{a.emoji} {a.name}</span>
+                <AgentTag name={a.name} emoji={a.emoji} size={22} />
                 <span className="font-mono" style={{ color: b > 0 ? "#4ade80" : b < 0 ? "#ff4d6d" : "#8983b8" }}>{money(b)}</span>
               </Link>
             );

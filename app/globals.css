@@ -41,8 +41,14 @@
     z-index: 60;
     background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px);
   }
-  h1, h2, h3 { font-family: var(--font-display), var(--font-body), sans-serif; letter-spacing: 0.02em; }
-  h1 { text-transform: uppercase; letter-spacing: 0.06em; }
+  /* Type rules: Big Shoulders Display for headings (a tall, narrow face, so it is set
+     big and bold), Instrument Sans for reading text (no extra spacing), Martian Mono
+     for numbers and small labels (a wide face, so labels get only light spacing).
+     Uppercase headings and labels are spaced 0.04–0.08em. */
+  h1, h2, h3 { font-family: var(--font-display), var(--font-body), sans-serif; font-weight: 700; line-height: 1.1; letter-spacing: 0.02em; }
+  h1 { text-transform: uppercase; letter-spacing: 0.05em; line-height: 1; }
+  h2 { font-size: 1.5rem; }
+  h3 { font-size: 1.25rem; }
   h1 .accent-text, h1.accent-glow { text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 70%, transparent); }
   code, kbd, pre { font-family: var(--font-mono), ui-monospace, monospace; }
   ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -78,15 +84,15 @@
   select.input { clip-path: none; }
 
   .label {
-    @apply mb-1.5 block text-[11px] font-semibold uppercase text-zinc-400;
+    @apply mb-1.5 block text-[11px] font-medium uppercase text-zinc-400;
     font-family: var(--font-mono), monospace;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.06em;
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold uppercase transition disabled:cursor-not-allowed disabled:opacity-40;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-base font-bold uppercase leading-5 transition disabled:cursor-not-allowed disabled:opacity-40;
     font-family: var(--font-display), sans-serif;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.08em;
     clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   }
   .btn-primary {
@@ -116,7 +122,7 @@
     clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
   }
   .accent-text { color: var(--accent); }
-  .eyebrow { @apply text-[11px] uppercase text-zinc-400; font-family: var(--font-mono), monospace; letter-spacing: 0.2em; }
+  .eyebrow { @apply text-[11px] uppercase text-zinc-400; font-family: var(--font-mono), monospace; letter-spacing: 0.08em; }
   .status-dot { @apply inline-block h-2 w-2 rounded-full; box-shadow: 0 0 8px currentColor; background: currentColor; }
 }
 
@@ -124,53 +130,207 @@
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
-/* ---------- Command base ---------- */
-.base-floor {
-  background-color: #05060d;
-  background-image:
-    radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
-    linear-gradient(color-mix(in srgb, var(--accent) 14%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, transparent) 1px, transparent 1px);
-  background-size: 100% 100%, 32px 32px, 32px 32px;
+/* Phones: reading text is never smaller than 16px and labels never smaller than 12px. */
+@media (max-width: 639px) {
+  .text-sm, .input { font-size: 1rem; line-height: 1.5rem; }
+  .text-\[9px\], .text-\[10px\], .text-\[11px\], .eyebrow, .label, .pill { font-size: 0.75rem; }
 }
-.base-scan::after {
-  content: "";
+
+/* ---------- Command base · 2D station map ----------
+   The map is one picture (public/ui/station-map.webp, 2336 x 1744). Everything
+   on it is sized in cqw (1% of the map's width) so it scales as one piece. */
+.station-map-wrap { container-type: inline-size; }
+.station-map {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 2336 / 1744;
+  overflow: hidden;
+  background: #04050f;
+}
+/* The whole station sits in low light… */
+.station-map-art {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.6) brightness(0.56);
+  user-select: none;
+}
+.map-scan {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
   pointer-events: none;
-  background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--accent) 10%, transparent) 50%, transparent 100%);
+  background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--cyan) 7%, transparent) 50%, transparent 100%);
   background-size: 100% 12%;
   background-repeat: no-repeat;
-  animation: scan 6s linear infinite;
+  animation: scan 7s linear infinite;
 }
+/* …and a room where someone is working is shown at full brightness, with a
+   slow pulse in the room's colour. */
+.map-room { position: absolute; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.7s ease; }
+.map-room[data-busy="true"] { opacity: 1; }
+.map-room-lit {
+  position: absolute;
+  inset: 0;
+  background-image: url("/ui/station-map.webp");
+  background-repeat: no-repeat;
+  filter: saturate(1.15) brightness(1.12);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
+  mask-composite: intersect;
+}
+.map-room-glow {
+  position: absolute;
+  inset: 4%;
+  mix-blend-mode: screen;
+  background: radial-gradient(ellipse closest-side, color-mix(in srgb, var(--c) 60%, transparent), color-mix(in srgb, var(--c) 22%, transparent) 55%, transparent);
+  animation: room-pulse 2.6s ease-in-out infinite;
+}
+@keyframes room-pulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.95; }
+}
+
+/* Room sign: hex badge + name, hung on the room's top wall. */
+.map-sign {
+  position: absolute;
+  top: var(--wall);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  transform: translate(-50%, -50%);
+  color: var(--c);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.map-sign-hex {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: max(26px, 4.6cqw);
+  height: max(26px, 4.6cqw);
+  margin-right: -1.5cqw;
+  filter: saturate(0.7) brightness(0.8) drop-shadow(0 2px 4px rgba(2, 3, 12, 0.9));
+  transition: filter 0.4s ease, transform 0.15s ease;
+}
+.map-sign-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5cqw;
+  padding: 0.45cqw 1.1cqw 0.45cqw 2.1cqw;
+  font-family: var(--font-display), sans-serif;
+  font-size: clamp(12px, 1.9cqw, 17px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: rgba(6, 7, 22, 0.86);
+  border: 1px solid color-mix(in srgb, var(--c) 38%, transparent);
+  clip-path: polygon(0 0, calc(100% - 0.9cqw) 0, 100% 0.9cqw, 100% 100%, 0 100%);
+  transition: border-color 0.4s ease, background-color 0.15s ease;
+}
+.map-sign-go { opacity: 0.7; transform: translateY(-0.06em); }
+.map-sign[data-busy="true"] .map-sign-hex { filter: drop-shadow(0 0 0.9cqw var(--c)); }
+.map-sign[data-busy="true"] .map-sign-name { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, rgba(6, 7, 22, 0.9)); }
+a.map-sign:hover .map-sign-hex, a.map-sign:focus-visible .map-sign-hex { filter: drop-shadow(0 0 0.9cqw var(--c)); transform: scale(1.08); }
+a.map-sign:hover .map-sign-name { border-color: var(--c); background: color-mix(in srgb, var(--c) 22%, rgba(6, 7, 22, 0.9)); }
+a.map-sign:hover .map-sign-go { opacity: 1; }
+
+/* Agent: round crew badge with the name underneath. --s is the badge size,
+   --gx / --gy the room it has before the next agent (tap area, up to 44px). */
+.map-agent {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  width: max(var(--s), min(44px, var(--gx)));
+  height: max(var(--s), min(44px, var(--gy)));
+  padding: 0;
+  font-size: var(--s);
+  /* the badge's centre sits on left/top; the spare tap area hangs below it */
+  transform: translate(-50%, calc(var(--s) / -2));
+  transition: left 1.6s cubic-bezier(0.4, 0, 0.2, 1), top 1.6s cubic-bezier(0.4, 0, 0.2, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.map-agent:focus-visible { outline: none; }
+.map-agent-badge {
+  position: relative;
+  display: grid; /* makes the picture a block, so it sits exactly inside the ring */
+  flex: none;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 9999px;
+  filter: drop-shadow(0 2px 5px rgba(2, 3, 12, 0.85));
+  animation: map-bob 4s ease-in-out infinite;
+  transition: box-shadow 0.3s ease;
+}
+.map-agent[data-active="true"] .map-agent-badge { box-shadow: 0 0 0 2px var(--c), 0 0 1.6cqw var(--c); }
+/* a working agent sends out a soft ring in its room's colour */
+.map-agent-ping { position: absolute; inset: 0; border-radius: 9999px; border: 1.5px solid var(--c); animation: map-ping 2.2s ease-out infinite; }
+@keyframes map-ping {
+  0% { transform: scale(1); opacity: 0.8; }
+  70%, 100% { transform: scale(1.55); opacity: 0; }
+}
+.map-agent[data-selected="true"] .map-agent-badge, .map-agent:focus-visible .map-agent-badge { box-shadow: 0 0 0 2px #fff, 0 0 1.6cqw var(--c); }
+.map-agent:hover .map-agent-badge { box-shadow: 0 0 0 2px color-mix(in srgb, #fff 70%, var(--c)), 0 0 1.6cqw var(--c); }
+.map-agent-name {
+  position: absolute;
+  top: calc(var(--s) + 0.45cqw);
+  left: 50%;
+  max-width: var(--name-w);
+  transform: translateX(-50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display), sans-serif;
+  font-size: clamp(12px, 1.8cqw, 15px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f3f2ff;
+  text-shadow: 0 0 2px #04050f, 0 0 4px #04050f, 0 1px 3px #04050f, 0 0 8px #04050f;
+}
+.map-agent[data-active="true"] .map-agent-name { color: color-mix(in srgb, var(--c) 45%, #fff); }
+@keyframes map-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.4cqw); }
+}
+
+/* The crew list under the map only shows when the map is too small for names. */
+.map-crew { display: none; }
+@container (max-width: 599px) {
+  /* Small map: signs are just the hex badge. Its 44px tap area reaches up from the
+     wall and the agents stand a little lower, so the two stay out of each other's way. */
+  .map-sign { top: max(28px, var(--wall)); align-items: flex-end; padding-bottom: 3px; transform: translate(-50%, calc(-100% + 16px)); }
+  .map-sign-hex { margin-right: 0; filter: saturate(0.8) brightness(0.9) drop-shadow(0 1px 3px rgba(2, 3, 12, 0.95)); }
+  .map-sign-name, .map-agent-name { display: none; }
+  .map-agent { margin-top: 2cqw; padding-top: 6px; transform: translate(-50%, calc(var(--s) / -2 - 6px)); }
+  .map-crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.5rem; }
+}
+
 @keyframes scan {
   from { background-position: 0 -15%; }
   to { background-position: 0 115%; }
 }
-@keyframes bob {
-  0%, 100% { transform: translate(-50%, -50%) translateY(0); }
-  50% { transform: translate(-50%, -50%) translateY(-4px); }
-}
-@keyframes ring {
-  0% { transform: scale(0.9); opacity: 0.9; }
-  100% { transform: scale(1.8); opacity: 0; }
-}
-@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes blink { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
-.agent-bot {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  transition: left 1.6s cubic-bezier(0.4, 0, 0.2, 1), top 1.6s cubic-bezier(0.4, 0, 0.2, 1);
-  animation: bob 3s ease-in-out infinite;
-}
-.agent-ring { animation: ring 1.8s ease-out infinite; }
-.agent-orbit { animation: spin 2.4s linear infinite; }
 .dot-blink span { animation: blink 1.2s infinite; }
 .dot-blink span:nth-child(2) { animation-delay: 0.2s; }
 .dot-blink span:nth-child(3) { animation-delay: 0.4s; }
 @media (prefers-reduced-motion: reduce) {
-  .agent-bot, .agent-ring, .agent-orbit, .dot-blink span, .base-scan::after { animation: none; }
-  .agent-bot { transition: none; }
+  .map-scan, .map-room-glow, .map-agent-badge, .map-agent-ping, .dot-blink span { animation: none; }
+  .map-scan, .map-agent-ping { display: none; }
+  .map-room-glow { opacity: 0.7; }
+  .map-agent, .map-room { transition: none; }
 }
 
 /* Chamfered frame for the 3D station viewport */

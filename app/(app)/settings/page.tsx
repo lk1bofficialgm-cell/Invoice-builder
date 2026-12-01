@@ -24,7 +24,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 md:p-8">
-      <div><div className="eyebrow mb-1">System</div><h1 className="font-display text-2xl font-bold md:text-3xl">Settings</h1></div>
+      <div><div className="eyebrow mb-1">System</div><h1 className="font-display text-4xl font-bold md:text-5xl">Settings</h1></div>
 
       <section className="card space-y-4 p-6">
         <h2 className="font-semibold">🔗 Connect Claude Code</h2>

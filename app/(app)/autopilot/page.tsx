@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AgentIcon } from "@/components/icons";
 
 type Item = { id: string; kind: string; text: string; at?: string; name: string; emoji: string };
 type Agent = { id: string; name: string; emoji: string; status: string; statusDetail: string };
@@ -86,13 +87,13 @@ export default function AutopilotPage() {
     <div className="mx-auto max-w-5xl space-y-5 p-4 md:p-8">
       <div>
         <div className="eyebrow mb-1">Station · Autopilot</div>
-        <h1 className="font-display text-2xl font-bold md:text-3xl">Crew <span className="accent-text">on their own</span></h1>
+        <h1 className="font-display text-4xl font-bold md:text-5xl">Crew <span className="accent-text">on their own</span></h1>
         <p className="text-sm text-zinc-400">The whole crew works for 3 minutes with nobody steering. Each one takes their Embervale issue, reads the real code, posts concrete fixes and argues it out with the others. Runs on Claude Haiku, the cheapest model (Yume uses Opus). A few cents per session.</p>
       </div>
 
       <section className="card flex flex-wrap items-center gap-4 p-4">
         <button onClick={start} disabled={busy || running}
-          className="btn btn-primary min-h-11 px-5 font-display text-sm uppercase tracking-[0.14em] disabled:opacity-50">
+          className="btn btn-primary min-h-11 px-5 text-base disabled:opacity-50">
           {running ? "Crew is working…" : busy ? "Starting…" : "Start 3 minutes"}
         </button>
         <div className="font-mono text-sm">
@@ -113,7 +114,7 @@ export default function AutopilotPage() {
           const on = a.status !== "idle";
           return (
             <div key={a.id} className="card flex min-w-0 max-w-full items-center gap-2 px-3 py-2 text-sm sm:max-w-[16rem]">
-              <span className="text-lg">{a.emoji}</span>
+              <AgentIcon name={a.name} emoji={a.emoji} size={32} />
               <div className="min-w-0">
                 <b>{a.name}</b>
                 <span className="block truncate text-[11px]" style={{ color: on ? "#4ade80" : "#8983b8" }}>{on ? a.statusDetail || a.status : "idle"}</span>
@@ -127,7 +128,7 @@ export default function AutopilotPage() {
         <div className="mb-3 flex gap-1 border-b border-zinc-800" role="tablist">
           {TABS.map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-              className={`min-h-11 px-3 font-display text-xs uppercase tracking-[0.12em] ${tab === t ? "border-b-2 border-[var(--accent,#3ff0ff)] text-white" : "text-zinc-500"}`}>
+              className={`min-h-11 px-3 font-display text-base font-bold uppercase tracking-widest ${tab === t ? "border-b-2 border-[var(--accent,#3ff0ff)] text-white" : "text-zinc-500"}`}>
               {t === "thinking" ? "Thinking" : t === "council" ? "Talking" : "Learned"} <span className="font-mono text-zinc-500">{counts[t]}</span>
             </button>
           ))}
@@ -138,7 +139,7 @@ export default function AutopilotPage() {
             const k = KIND[i.kind] ?? KIND.thought;
             return (
               <li key={i.id} className="flex gap-2.5 text-sm">
-                <span className="w-6 shrink-0 text-base leading-5">{i.emoji}</span>
+                <AgentIcon name={i.name} emoji={i.emoji} size={24} className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-2">
                     <b className="text-xs">{i.name}</b>

@@ -4,6 +4,7 @@ import { addPost, setPostStatus, deletePost } from "@/lib/ops-actions";
 import { RoomHeader } from "@/components/room-header";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DropFile } from "@/components/drop-file";
+import { AgentTag, OwnerIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,7 @@ export default async function PublishingPage() {
                   <div className="font-semibold">{p.title}</div>
                   {p.caption && <div className="truncate text-sm text-zinc-400">{p.caption}</div>}
                   <div className="text-xs text-zinc-500">
-                    {p.agent ? `${p.agent.emoji} ${p.agent.name}` : "You"}{p.business ? ` · ${p.business.name}` : ""}
+                    {p.agent ? <AgentTag name={p.agent.name} emoji={p.agent.emoji} size={16} /> : <span className="inline-flex items-center gap-1.5 align-middle"><OwnerIcon size={16} />You</span>}{p.business ? ` · ${p.business.name}` : ""}
                     {p.filePath && project && <> · <Link href={`/projects/${project.id}`} className="underline">📎 {p.filePath.split("/").pop()}</Link></>}
                   </div>
                 </div>

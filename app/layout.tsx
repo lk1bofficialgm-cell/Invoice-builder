@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import { Chakra_Petch, IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
+import { Big_Shoulders_Display, Instrument_Sans, Martian_Mono } from "next/font/google";
 import "./globals.css";
 
-const display = Chakra_Petch({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-display" });
-const body = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-body" });
-const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-mono" });
+// Display: tall condensed headings. Body: plain reading text. Mono: numbers and small labels.
+// All three are variable fonts, so every weight comes in one file each.
+const display = Big_Shoulders_Display({ subsets: ["latin"], variable: "--font-display", display: "swap" });
+const body = Instrument_Sans({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+const mono = Martian_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Brain",

@@ -3,6 +3,7 @@ import { businessStats, money } from "@/lib/brain/ops";
 import { addBusiness, updateBusiness, deleteBusiness, addMoney } from "@/lib/ops-actions";
 import { RoomHeader } from "@/components/room-header";
 import { ConfirmButton } from "@/components/confirm-button";
+import { AgentIcon, AgentTag } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export default async function FactoryPage() {
         <section key={b.id} className="card space-y-4 p-5">
           <div className="flex flex-wrap items-start gap-3">
             <div className="min-w-0 flex-1">
-              <h2 className="font-display text-lg font-bold">{b.name} <span className="eyebrow ml-2">{b.kind || "business"} · {b.status}</span></h2>
+              <h2 className="font-display text-2xl font-bold">{b.name} <span className="eyebrow ml-2">{b.kind || "business"} · {b.status}</span></h2>
               {b.description && <p className="text-sm text-zinc-400">{b.description}</p>}
               {b.url && <a href={b.url} target="_blank" rel="noreferrer" className="text-sm accent-text underline">{b.url}</a>}
             </div>
@@ -50,12 +51,12 @@ export default async function FactoryPage() {
           </form>
 
           <details>
-            <summary className="cursor-pointer text-sm text-zinc-400">Crew & settings ({b.crew.map((c) => `${c.emoji} ${c.name}`).join(", ") || "no crew"})</summary>
+            <summary className="cursor-pointer text-sm text-zinc-400">Crew & settings <span className="ml-1 inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 align-middle">{b.crew.length ? b.crew.map((c) => <AgentTag key={c.id} name={c.name} emoji={c.emoji} size={18} />) : "no crew yet"}</span></summary>
             <form action={updateBusiness.bind(null, b.id)} className="mt-3 space-y-3">
               <div className="flex flex-wrap gap-2">
                 {agents.map((a) => (
                   <label key={a.id} className="pill cursor-pointer">
-                    <input type="checkbox" name="crew" value={a.id} defaultChecked={b.crew.some((c) => c.id === a.id)} /> {a.emoji} {a.name}
+                    <input type="checkbox" name="crew" value={a.id} defaultChecked={b.crew.some((c) => c.id === a.id)} /> <AgentIcon name={a.name} emoji={a.emoji} size={16} /> {a.name}
                   </label>
                 ))}
               </div>
@@ -81,7 +82,7 @@ export default async function FactoryPage() {
           <input name="url" className="input" placeholder="Link (optional)" />
           <div className="label">Crew (they share its money)</div>
           <div className="flex flex-wrap gap-2">
-            {agents.map((a) => <label key={a.id} className="pill cursor-pointer"><input type="checkbox" name="crew" value={a.id} /> {a.emoji} {a.name}</label>)}
+            {agents.map((a) => <label key={a.id} className="pill cursor-pointer"><input type="checkbox" name="crew" value={a.id} /> <AgentIcon name={a.name} emoji={a.emoji} size={16} /> {a.name}</label>)}
           </div>
           <button className="btn-primary">Add business</button>
         </form>

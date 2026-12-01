@@ -20,7 +20,7 @@ export default async function LearningPage() {
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-8">
       <div>
         <div className="eyebrow mb-1">Crew · Progress</div>
-        <h1 className="font-display text-2xl font-bold md:text-3xl">Learning <span className="accent-text">Levels</span></h1>
+        <h1 className="font-display text-4xl font-bold md:text-5xl">Learning <span className="accent-text">Levels</span></h1>
         <p className="text-sm text-zinc-400">
           Agents only earn XP by learning: lessons they save, work you approve, and skills you approve. A lesson from sent-back work only pays out once its next job gets approved, so failing again earns nothing.
           Working without learning earns nothing.

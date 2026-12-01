@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { uploadFiles, deleteFile, deleteProject } from "@/lib/actions";
 import { FilePreview } from "@/components/file-preview";
 import { ConfirmButton } from "@/components/confirm-button";
+import { AgentTag } from "@/components/icons";
 
 export default async function ProjectPage({ params, searchParams }: { params: { id: string }; searchParams: { f?: string } }) {
   const project = await prisma.project.findUnique({
@@ -18,7 +19,7 @@ export default async function ProjectPage({ params, searchParams }: { params: { 
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Link href="/projects" className="text-xs text-zinc-500 hover:text-zinc-300">← Projects</Link>
-          <h1 className="font-display text-2xl font-bold md:text-3xl">{project.name}</h1>
+          <h1 className="font-display text-4xl font-bold md:text-5xl">{project.name}</h1>
           {project.description && <p className="text-sm text-zinc-400">{project.description}</p>}
         </div>
         <ConfirmButton action={deleteProject.bind(null, project.id)} message={`Delete ${project.name} and all its files?`}>Delete project</ConfirmButton>
@@ -37,7 +38,7 @@ export default async function ProjectPage({ params, searchParams }: { params: { 
             <li key={f.id}>
               <Link href={`?f=${f.id}`} className={`block px-3 py-2 text-sm hover:bg-zinc-800 ${open?.id === f.id ? "bg-zinc-800" : ""}`}>
                 <div className="truncate font-mono text-xs">{f.path}</div>
-                <div className="text-[11px] text-zinc-500">v{f.version} · {Math.max(1, Math.round(f.size / 1024))} KB{f.agent ? ` · ${f.agent.emoji} ${f.agent.name}` : ""}</div>
+                <div className="text-[11px] text-zinc-500">v{f.version} · {Math.max(1, Math.round(f.size / 1024))} KB{f.agent && <> · <AgentTag name={f.agent.name} emoji={f.agent.emoji} size={14} /></>}</div>
               </Link>
             </li>
           ))}

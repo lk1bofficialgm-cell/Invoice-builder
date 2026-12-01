@@ -9,6 +9,7 @@ import { getLearning } from "@/lib/brain/learning";
 import { LevelCard } from "@/components/level-card";
 import { ThoughtFeed } from "@/components/thought-feed";
 import { bankFor, money } from "@/lib/brain/ops";
+import { AgentIcon } from "@/components/icons";
 
 export default async function TrainAgentPage({ params }: { params: { id: string } }) {
   const agent = await prisma.agent.findUnique({
@@ -33,7 +34,7 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="eyebrow mb-1">Crew · Training</div>
-          <h1 className="font-display text-2xl font-bold md:text-3xl">{agent.emoji} {agent.name}</h1>
+          <h1 className="flex items-center gap-3 font-display text-4xl font-bold md:text-5xl"><AgentIcon name={agent.name} emoji={agent.emoji} size={56} className="h-11 w-11 md:h-14 md:w-14" /><span className="min-w-0 break-words">{agent.name}</span></h1>
           <p className="text-sm text-zinc-400">Changes apply to new chats.</p>
         </div>
         <Link href={`/agents/${agent.id}/chat`} className="btn-primary">Open chat</Link>
@@ -67,7 +68,7 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="eyebrow">Bank account</div>
-            <div className="font-display text-3xl font-bold" style={{ color: bank.balance > 0 ? "#4ade80" : bank.balance < 0 ? "#ff4d6d" : "#fff" }}>{money(bank.balance)}</div>
+            <div className="font-display text-4xl font-bold leading-tight" style={{ color: bank.balance > 0 ? "#4ade80" : bank.balance < 0 ? "#ff4d6d" : "#fff" }}>{money(bank.balance)}</div>
           </div>
           <div className="text-right font-mono text-xs text-zinc-400">Earned all time<br /><span className="text-sm text-emerald-300">{money(bank.earned)}</span></div>
         </div>
@@ -137,7 +138,7 @@ export default async function TrainAgentPage({ params }: { params: { id: string 
                 {others.map((o) => (
                   <label key={o.id} className="pill cursor-pointer">
                     <input type="checkbox" name="teammates" value={o.id} defaultChecked={hasMate.has(o.id)} />
-                    {o.emoji} {o.name}
+                    <AgentIcon name={o.name} emoji={o.emoji} size={16} /> {o.name}
                   </label>
                 ))}
               </div>

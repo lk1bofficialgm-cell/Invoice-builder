@@ -4,6 +4,7 @@ import { getBuilder } from "@/lib/brain/builder";
 import { station, STALE_MS } from "@/lib/brain/stations";
 import { SideNav } from "@/components/side-nav";
 import { getLearning } from "@/lib/brain/learning";
+import { LogoIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +37,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {nav}
       </aside>
       <details className="sticky top-0 z-40 border-b border-zinc-800 bg-zinc-950/90 p-4 backdrop-blur md:hidden">
-        <summary className="flex cursor-pointer list-none items-center justify-between font-display text-base font-bold uppercase tracking-[0.12em]">
-          <span><span className="accent-text">◈</span> {settings.appName}</span>
+        <summary className="flex cursor-pointer list-none items-center justify-between font-display text-xl font-bold uppercase tracking-widest">
+          <span className="flex min-w-0 items-center gap-2.5"><LogoIcon size={30} /><span className="truncate">{settings.appName}</span></span>
           <span className="eyebrow">Menu{pending ? ` · ${pending} waiting` : ""}</span>
         </summary>
         <div className="mt-4 max-h-[70vh] overflow-y-auto">{nav}</div>

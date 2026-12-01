@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { businessStats, money } from "@/lib/brain/ops";
 import { addPlanAction, setPlanStatus } from "@/lib/ops-actions";
 import { RoomHeader } from "@/components/room-header";
+import { AgentTag, OwnerIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -45,14 +46,14 @@ export default async function WarRoomPage() {
       <div className="grid gap-4 md:grid-cols-4">
         {COLS.map((col) => (
           <section key={col.id} className="card p-4">
-            <div className="font-display font-bold uppercase tracking-[0.14em]" style={{ color: col.color }}>{col.label}</div>
+            <div className="font-display text-xl font-bold uppercase tracking-widest" style={{ color: col.color }}>{col.label}</div>
             <p className="mb-3 text-xs text-zinc-500">{col.help}</p>
             <div className="space-y-2">
               {plans.filter((p) => p.verdict === col.id).map((p) => (
                 <div key={p.id} className="border-l-2 bg-zinc-950/50 p-2.5 text-sm" style={{ borderColor: col.color }}>
                   <div className="font-semibold">{p.title}</div>
                   {p.note && <p className="text-zinc-400">{p.note}</p>}
-                  <div className="mt-1 text-xs text-zinc-500">{p.agent ? `${p.agent.emoji} ${p.agent.name}` : "You"}{p.business ? ` · ${p.business.name}` : ""}</div>
+                  <div className="mt-1 text-xs text-zinc-500">{p.agent ? <AgentTag name={p.agent.name} emoji={p.agent.emoji} size={16} /> : <span className="inline-flex items-center gap-1.5 align-middle"><OwnerIcon size={16} />You</span>}{p.business ? ` · ${p.business.name}` : ""}</div>
                   <div className="mt-1 flex gap-3 text-xs">
                     <form action={setPlanStatus.bind(null, p.id, "done")}><button className="text-emerald-400 hover:underline">done</button></form>
                     <form action={setPlanStatus.bind(null, p.id, "dropped")}><button className="text-zinc-500 hover:underline">drop</button></form>

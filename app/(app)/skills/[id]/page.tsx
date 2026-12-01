@@ -5,6 +5,7 @@ import { skillFiles } from "@/lib/skills";
 import { updateSkill, setSkillStatus, deleteSkill } from "@/lib/actions";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyBox } from "@/components/copy-box";
+import { AgentTag } from "@/components/icons";
 
 export default async function SkillPage({ params }: { params: { id: string } }) {
   const k = await prisma.skill.findUnique({ where: { id: params.id }, include: { agent: true } });
@@ -16,9 +17,9 @@ export default async function SkillPage({ params }: { params: { id: string } }) 
       <header className="space-y-1">
         <Link href="/skills" className="text-xs text-zinc-500 hover:text-zinc-300">← Skills</Link>
         <div className="eyebrow mb-1">Workshop · Skill</div>
-        <h1 className="font-mono text-2xl font-bold normal-case tracking-normal md:text-3xl">/{k.name}</h1>
+        <h1 className="break-all font-mono text-xl font-bold normal-case tracking-normal md:text-2xl">/{k.name}</h1>
         <p className="text-sm text-zinc-400">
-          v{k.version} · {k.status === "approved" ? "✅ approved" : "📝 draft"}{k.agent ? ` · written by ${k.agent.emoji} ${k.agent.name}` : ""}
+          v{k.version} · {k.status === "approved" ? "✅ approved" : "📝 draft"}{k.agent && <> · written by <AgentTag name={k.agent.name} emoji={k.agent.emoji} size={18} /></>}
         </p>
       </header>
 

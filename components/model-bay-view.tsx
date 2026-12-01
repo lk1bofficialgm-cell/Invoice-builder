@@ -137,8 +137,8 @@ export function ModelBayView() {
       {/* top: step + progress */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#07061a]/90 to-transparent" />
       <div className="pointer-events-none absolute left-1/2 top-3 w-[min(560px,92vw)] -translate-x-1/2 text-center">
-        <div className="font-mono text-[10px] tracking-[0.3em] text-cyan-300/80">● LIVE · HIKARI&apos;S MODEL BAY</div>
-        <div className="mt-1 font-display text-lg font-bold text-white md:text-2xl">{s?.step ?? "Starting up…"}</div>
+        <div className="font-mono text-[10px] tracking-widest text-cyan-300/80">● LIVE · HIKARI&apos;S MODEL BAY</div>
+        <div className="mt-1 font-display text-2xl font-bold text-white md:text-3xl">{s?.step ?? "Starting up…"}</div>
         <div className="mt-2 h-2 w-full bg-white/10"><div className="h-2 transition-all" style={{ width: `${s?.pct ?? 0}%`, background: "linear-gradient(90deg,#a855f7,#3ff0ff)" }} /></div>
         <div className="mt-1 font-mono text-[11px] text-zinc-300">{s ? `${s.pct}% · parts ${s.parts}/${s.total} · ${s.tris.toLocaleString()} tris · ${s.strokes} sculpt strokes · ${s.paints} paints` : ""}</div>
       </div>
@@ -146,7 +146,7 @@ export function ModelBayView() {
       {s && (
         <div className="pointer-events-none absolute left-3 top-24 hidden w-64 border border-violet-400/30 bg-[#0d0a24]/80 p-3 backdrop-blur md:block">
           <div className="font-mono text-[10px] tracking-widest text-violet-300">SUBJECT #{s.cycle}</div>
-          <div className="font-display text-xl font-bold text-white">{s.subject.name}</div>
+          <div className="font-display text-2xl font-bold text-white">{s.subject.name}</div>
           <div className="text-xs text-zinc-400">{s.subject.faction} · {s.subject.attack}</div>
           <div className="mt-1 font-mono text-xs text-amber-300">{STARS(s.subject.threat)} <span className="text-zinc-400">threat</span></div>
           <div className="font-mono text-xs text-zinc-300">HP {s.subject.hp} · {s.subject.h} m tall</div>

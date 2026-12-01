@@ -10,7 +10,7 @@ export default async function Home() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="eyebrow mb-1">{settings.appName} · Live</div>
-          <h1 className="font-display text-2xl font-bold md:text-4xl">Command <span className="accent-text">Base</span></h1>
+          <h1 className="font-display text-4xl font-bold md:text-6xl">Command <span className="accent-text">Base</span></h1>
           <p className="text-sm text-zinc-400">{settings.tagline}</p>
         </div>
         <div className="flex gap-2">

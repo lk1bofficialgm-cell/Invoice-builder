@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { RoomId } from "@/lib/brain/stations";
+import { AgentIcon, LogoIcon, RoomIcon } from "./icons";
 
 type NavAgent = { id: string; name: string; emoji: string; color: string; verb: string; busy: boolean; level: number; health: "ok" | "warn" | "bad" };
 type Props = {
@@ -15,11 +17,11 @@ type Props = {
   due: number;
 };
 
-type NavLink = { href: string; label: string; icon: string; badge?: "pending" | "inbox" | "due"; health?: boolean };
+type NavLink = { href: string; label: string; icon: string; room?: RoomId; badge?: "pending" | "inbox" | "due"; health?: boolean };
 const SECTIONS = (builderId: string): { title: string; links: NavLink[] }[] => [
   { title: "Station", links: [
     { href: "/", label: "Command Base", icon: "◈" },
-    { href: "/reviews", label: "Review Bay", icon: "⬡", badge: "pending" },
+    { href: "/reviews", label: "Review Bay", icon: "⬡", room: "review", badge: "pending" },
     { href: "/learning", label: "Learning levels", icon: "⬢", health: true },
     { href: "/council", label: "Council", icon: "⚖" },
     { href: "/autopilot", label: "Autopilot", icon: "▶" },
@@ -28,12 +30,12 @@ const SECTIONS = (builderId: string): { title: string; links: NavLink[] }[] => [
     { href: `/agents/${builderId}/chat`, label: "Station Chief", icon: "⌘" },
   ] },
   { title: "Rooms", links: [
-    { href: "/factory", label: "Factory", icon: "▣" },
-    { href: "/treasury", label: "Treasury", icon: "◇" },
-    { href: "/comms", label: "Comms Lab", icon: "✉", badge: "inbox" },
-    { href: "/publishing", label: "Publishing Bay", icon: "➚", badge: "due" },
-    { href: "/war-room", label: "War Room", icon: "⚑" },
-    { href: "/archives", label: "Archives", icon: "▤" },
+    { href: "/factory", label: "Factory", icon: "▣", room: "factory" },
+    { href: "/treasury", label: "Treasury", icon: "◇", room: "treasury" },
+    { href: "/comms", label: "Comms Lab", icon: "✉", room: "comms", badge: "inbox" },
+    { href: "/publishing", label: "Publishing Bay", icon: "➚", room: "publishing", badge: "due" },
+    { href: "/war-room", label: "War Room", icon: "⚑", room: "war" },
+    { href: "/archives", label: "Archives", icon: "▤", room: "archives" },
   ] },
   { title: "Setup", links: [
     { href: "/projects", label: "Projects", icon: "▥" },
@@ -52,13 +54,10 @@ export function SideNav({ appName, builderId, pending, agents, issues, bad, inbo
   return (
     <div className="flex h-full flex-col gap-5">
       <Link href="/" className="group flex items-center gap-3 px-2">
-        <span className="grid h-9 w-9 place-items-center text-lg text-white"
-          style={{ background: "linear-gradient(135deg, var(--accent), #ff3fb4)", clipPath: "polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)", boxShadow: "0 0 20px var(--accent)" }}>
-          ◈
-        </span>
+        <LogoIcon size={40} className="drop-shadow-[0_0_10px_var(--accent)] transition group-hover:scale-105" />
         <span className="min-w-0">
-          <span className="block truncate font-display text-lg font-bold uppercase tracking-[0.12em] text-white">{appName}</span>
-          <span className="eyebrow block text-[9px]">Agent station</span>
+          <span className="block truncate font-display text-2xl font-bold uppercase leading-none tracking-widest text-white">{appName}</span>
+          <span className="eyebrow mt-1 block text-[9px]">Agent station</span>
         </span>
       </Link>
 
@@ -73,7 +72,9 @@ export function SideNav({ appName, builderId, pending, agents, issues, bad, inbo
                 <Link key={l.href} href={l.href}
                   className={`relative flex items-center gap-3 px-3 py-1.5 transition ${on ? "bg-[color-mix(in_srgb,var(--accent)_16%,transparent)] text-white" : "text-zinc-300 hover:bg-zinc-800/60 hover:text-white"}`}>
                   {on && <span className="absolute inset-y-1 left-0 w-0.5" style={{ background: "var(--accent)", boxShadow: "0 0 10px var(--accent)" }} />}
-                  <span className={`w-4 text-center ${on ? "accent-text" : "text-zinc-500"}`}>{l.icon}</span>
+                  {l.room
+                    ? <RoomIcon id={l.room} size={20} className={`-mx-0.5 ${on ? "" : "opacity-80"}`} />
+                    : <span className={`w-4 text-center ${on ? "accent-text" : "text-zinc-500"}`}>{l.icon}</span>}
                   <span className="flex-1">{l.label}</span>
                   {l.health && (
                     <span className="font-mono text-[10px] font-bold tracking-widest" title={issues ? `${issues} learning issue(s)` : "All agents learning"}
@@ -103,14 +104,15 @@ export function SideNav({ appName, builderId, pending, agents, issues, bad, inbo
               <Link key={a.id} href={`/agents/${a.id}/chat`} title={a.verb}
                 className={`flex items-center gap-2.5 px-3 py-1.5 ${on ? "bg-zinc-800/70 text-white" : "text-zinc-300 hover:bg-zinc-800/50 hover:text-white"}`}>
                 <span className="status-dot shrink-0" style={{ color: a.busy ? a.color : "#4b4775" }} />
-                <span className="truncate">{a.emoji} {a.name}</span>
+                <AgentIcon name={a.name} emoji={a.emoji} size={20} />
+                <span className="truncate">{a.name}</span>
                 <span className="shrink-0 font-mono text-[10px] font-bold" title={`Level ${a.level}`}
                   style={{ color: a.health === "bad" ? "#ff4d6d" : a.health === "warn" ? "#ffb020" : "#c9b8ff" }}>LV{a.level}</span>
-                <span className="ml-auto truncate font-mono text-[10px] text-zinc-500">{a.busy ? a.verb.split(" ")[0] : "idle"}</span>
+                <span className="ml-auto shrink-[99] truncate font-mono text-[10px] text-zinc-500">{a.busy ? a.verb.split(" ")[0] : "idle"}</span>
               </Link>
             );
           })}
-          <Link href="/agents/new" className="mt-1 flex items-center gap-2.5 px-3 py-1.5 font-display text-xs uppercase tracking-[0.12em] text-cyan-300 hover:text-white">
+          <Link href="/agents/new" className="mt-1 flex items-center gap-2.5 px-3 py-1.5 font-display text-base font-bold uppercase tracking-widest text-cyan-300 hover:text-white">
             <span className="w-2 text-center">+</span> New agent
           </Link>
         </div>

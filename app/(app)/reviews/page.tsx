@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { decide } from "@/lib/actions";
 import { FilePreview } from "@/components/file-preview";
 import { skillMd } from "@/lib/skills";
+import { AgentTag } from "@/components/icons";
 
 export default async function ReviewsPage() {
   const [pending, done] = await Promise.all([
@@ -23,7 +24,7 @@ export default async function ReviewsPage() {
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
       <header>
         <div className="eyebrow mb-1">Operations</div>
-        <h1 className="font-display text-2xl font-bold md:text-3xl">Review Bay</h1>
+        <h1 className="font-display text-4xl font-bold md:text-5xl">Review Bay</h1>
         <p className="text-sm text-zinc-400">
           Approve work, or send it back with what to fix. Your reason is saved as a lesson, so the agent learns and redoes it.
         </p>
@@ -35,9 +36,9 @@ export default async function ReviewsPage() {
         <section key={r.id} className="card space-y-4 p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-lg font-semibold">{r.title}</h2>
+              <h2 className="text-2xl">{r.title}</h2>
               <p className="text-xs text-zinc-500">
-                {r.agent.emoji} {r.agent.name}
+                <AgentTag name={r.agent.name} emoji={r.agent.emoji} size={18} />
                 {r.project && (<> · <Link href={`/projects/${r.project.id}`} className="underline">📁 {r.project.name}</Link></>)}
                 {" · "}{r.createdAt.toLocaleString()}
               </p>
@@ -71,13 +72,13 @@ export default async function ReviewsPage() {
 
       {done.length > 0 && (
         <section>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">Recently decided</h2>
+          <h2 className="mb-2 text-lg uppercase tracking-wider text-zinc-400">Recently decided</h2>
           <ul className="card divide-y divide-zinc-800">
             {done.map((r) => (
               <li key={r.id} className="flex items-start gap-3 p-3 text-sm">
                 <span>{r.status === "approved" ? "✅" : "↩️"}</span>
                 <div className="min-w-0">
-                  <div className="font-medium">{r.title} <span className="text-zinc-500">· {r.agent.emoji} {r.agent.name}</span></div>
+                  <div className="font-medium">{r.title} <span className="text-zinc-500">· <AgentTag name={r.agent.name} emoji={r.agent.emoji} size={16} /></span></div>
                   {r.feedback && <div className="text-zinc-400">“{r.feedback}”</div>}
                 </div>
               </li>

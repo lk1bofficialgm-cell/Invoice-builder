@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { EngineLab3D } from "@/components/engine-lab-3d";
+import { AgentIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export default async function EngineLabPage() {
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
       <div>
         <div className="eyebrow mb-1">Station · Lab</div>
-        <h1 className="font-display text-2xl font-bold md:text-3xl">Engine <span className="accent-text">Lab</span></h1>
+        <h1 className="font-display text-4xl font-bold md:text-5xl">Engine <span className="accent-text">Lab</span></h1>
         <p className="text-sm text-zinc-400">The crew is moving Embervale to a next-gen graphics engine (WebGPU): real-time shadows, better light, more monsters on screen. The old engine stays as a backup on devices that can&apos;t run the new one.</p>
       </div>
 
@@ -88,7 +89,7 @@ export default async function EngineLabPage() {
             {[{ l: "Old engine (WebGL)", b: gl, c: "#8983b8" }, { l: "New engine (WebGPU)", b: gpu, c: "#3ff0ff" }].map((x) => (
               <div key={x.l} className="bg-zinc-900/60 p-3">
                 <div className="text-xs text-zinc-400">{x.l}</div>
-                <div className="font-display text-2xl font-bold" style={{ color: x.c }}>{x.b && x.b.fps > 0 ? `${Math.round(x.b.fps)} fps` : "—"}</div>
+                <div className="font-display text-3xl font-bold leading-tight" style={{ color: x.c }}>{x.b && x.b.fps > 0 ? `${Math.round(x.b.fps)} fps` : "—"}</div>
                 <div className="font-mono text-[10px] text-zinc-500">{x.b ? `${x.b.drawCalls} draws · ${x.b.device}${x.b.fps > 0 ? "" : " · no speed yet"}` : "no test yet"}</div>
               </div>
             ))}
@@ -110,7 +111,7 @@ export default async function EngineLabPage() {
             {crew.map((a) => (
               <li key={a.id}>
                 <Link href={`/agents/${a.id}/chat`} className="flex min-h-11 items-center gap-2 text-sm hover:text-white">
-                  <span className="text-lg">{a.emoji}</span>
+                  <AgentIcon name={a.name} emoji={a.emoji} size={32} />
                   <span className="min-w-0"><b>{a.name}</b><span className="block truncate text-[11px]" style={{ color: a.status !== "idle" ? "#4ade80" : "#8983b8" }}>{a.status !== "idle" ? a.statusDetail || a.status : "idle"}</span></span>
                 </Link>
               </li>
