@@ -77,7 +77,7 @@ export function modelBay(): ModelBay {
   const CAP_R = 0.82, CAP_H = 3.0;
   const cap = new THREE.Group(); g.add(cap);
   const base = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.08, 0.32, 10), M.panel); base.position.y = 0.3; base.castShadow = true; cap.add(base);
-  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.04, 40), new THREE.MeshStandardMaterial({ color: 0x3ff0ff, emissive: 0x2fd8ff, emissiveIntensity: 0.9, toneMapped: false })); plate.position.y = 0.47; cap.add(plate);
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.04, 40), new THREE.MeshStandardMaterial({ color: 0x1a6f86, emissive: 0x2fd8ff, emissiveIntensity: 0.45 })); plate.position.y = 0.47; cap.add(plate);
   const glassTube = new THREE.Mesh(new THREE.CylinderGeometry(CAP_R, CAP_R, CAP_H - 0.5, 40, 1, true), new THREE.MeshStandardMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.14, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }));
   glassTube.position.y = 0.45 + (CAP_H - 0.5) / 2; cap.add(glassTube);
   for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; cap.add(P.labBox(0.1, CAP_H - 0.5, 0.1, M.panelLight, Math.sin(a) * (CAP_R + 0.02), 0.45 + (CAP_H - 0.5) / 2, Math.cos(a) * (CAP_R + 0.02), 0.03)); }
@@ -88,7 +88,7 @@ export function modelBay(): ModelBay {
   const scanDisc = new THREE.Mesh(new THREE.CircleGeometry(CAP_R - 0.05, 40), new THREE.MeshBasicMaterial({ color: 0x3ff0ff, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })); scanDisc.rotation.x = -Math.PI / 2; cap.add(scanDisc);
   const glowCol = new THREE.Mesh(new THREE.CylinderGeometry(CAP_R - 0.1, CAP_R - 0.1, CAP_H - 0.6, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x2f8cff, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
   glowCol.position.y = glassTube.position.y; cap.add(glowCol);
-  const capLight = new THREE.PointLight(0x5fe0ff, 4, 5, 1.6); capLight.position.y = 1.6; cap.add(capLight);
+  const capLight = new THREE.PointLight(0x5fe0ff, 2.5, 5, 1.6); capLight.position.y = 1.6; cap.add(capLight);
   const bubbles = pointPool(46, 0x9fe8ff, 0.05, 0.7); cap.add(bubbles.pts);
   const bub = Array.from({ length: 46 }, (_, i) => ({ a: (i * 2.4) % 6.28, r: 0.15 + ((i * 37) % 60) / 100, y: ((i * 53) % 280) / 100 + 0.5, v: 0.3 + ((i * 17) % 50) / 100 }));
 
@@ -327,7 +327,7 @@ export function modelBay(): ModelBay {
 
     // capsule FX
     scan.position.y = scanDisc.position.y = THREE.MathUtils.clamp(scanY, 0.5, CAP_H - 0.2);
-    capLight.intensity = 3 + Math.sin(t * 6) * 0.8;
+    capLight.intensity = 2.2 + Math.sin(t * 6) * 0.5;
     floorRing.rotation.z = t * 0.4; floorRing2.rotation.z = -t * 0.25;
     bub.forEach((b, i) => { b.y += b.v * dt; if (b.y > CAP_H - 0.3) b.y = 0.55; bubbles.pos[i * 3] = Math.cos(b.a + t * 0.3) * b.r; bubbles.pos[i * 3 + 1] = b.y; bubbles.pos[i * 3 + 2] = Math.sin(b.a + t * 0.3) * b.r; });
     bubbles.attr.needsUpdate = true;

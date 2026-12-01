@@ -34,7 +34,7 @@ export function ModelBayView() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.5 : 2));
     renderer.setSize(el.clientWidth, el.clientHeight);
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -52,7 +52,7 @@ export function ModelBayView() {
 
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(el.clientWidth, el.clientHeight), small ? 0.4 : 0.55, 0.45, 0.82));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(el.clientWidth, el.clientHeight), small ? 0.28 : 0.34, 0.4, 0.92));
     composer.addPass(new OutputPass());
 
     // lights
@@ -105,7 +105,7 @@ export function ModelBayView() {
         camT.lerp(st.focus.y > 0.2 ? st.focus : camT, 1 - Math.exp(-dt * 1.5));
         // stay in front (open side), swinging gently left-right, closer for detail work
         const a = -0.35 + Math.sin(t * 0.1) * 0.45;
-        const close = st.step.startsWith("Sculpt") || st.step.startsWith("Paint") ? 4.0 : st.step.startsWith("Build") ? 5.2 : st.step.startsWith("Scan") ? 6.2 : 5.6;
+        const close = st.step.startsWith("Sculpt") || st.step.startsWith("Paint") ? 5.0 : st.step.startsWith("Build") ? 6.6 : st.step.startsWith("Scan") ? 7.6 : 6.8;
         camWant.set(camT.x + Math.sin(a) * close, Math.max(1.6, camT.y + 0.9 + Math.sin(t * 0.21) * 0.35), camT.z + Math.cos(a) * close);
         camera.position.lerp(camWant, 1 - Math.exp(-dt * 1.2));
         camera.lookAt(camT); controls.target.copy(camT);
@@ -135,6 +135,7 @@ export function ModelBayView() {
     <div className="relative h-[calc(100dvh-4rem)] w-full overflow-hidden bg-[#07061a] md:h-[calc(100dvh-2rem)]">
       <div ref={host} className="absolute inset-0" role="img" aria-label="Hikari building a 3D model live in the Model Bay capsule" />
       {/* top: step + progress */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#07061a]/90 to-transparent" />
       <div className="pointer-events-none absolute left-1/2 top-3 w-[min(560px,92vw)] -translate-x-1/2 text-center">
         <div className="font-mono text-[10px] tracking-[0.3em] text-cyan-300/80">● LIVE · HIKARI&apos;S MODEL BAY</div>
         <div className="mt-1 font-display text-lg font-bold text-white md:text-2xl">{s?.step ?? "Starting up…"}</div>
