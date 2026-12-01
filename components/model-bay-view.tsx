@@ -103,8 +103,10 @@ export function ModelBayView() {
       const st = bay.state();
       if (ctl.current.auto) {
         camT.lerp(st.focus.y > 0.2 ? st.focus : camT, 1 - Math.exp(-dt * 1.5));
-        const a = t * 0.12 + 0.6, close = st.step.startsWith("Sculpt") || st.step.startsWith("Paint") ? 3.2 : st.step.startsWith("Build") ? 4.4 : 5.5;
-        camWant.set(camT.x + Math.sin(a) * close, camT.y + 0.6 + Math.sin(t * 0.21) * 0.4, camT.z + Math.cos(a) * close);
+        // stay in front (open side), swinging gently left-right, closer for detail work
+        const a = -0.35 + Math.sin(t * 0.1) * 0.45;
+        const close = st.step.startsWith("Sculpt") || st.step.startsWith("Paint") ? 4.0 : st.step.startsWith("Build") ? 5.2 : st.step.startsWith("Scan") ? 6.2 : 5.6;
+        camWant.set(camT.x + Math.sin(a) * close, Math.max(1.6, camT.y + 0.9 + Math.sin(t * 0.21) * 0.35), camT.z + Math.cos(a) * close);
         camera.position.lerp(camWant, 1 - Math.exp(-dt * 1.2));
         camera.lookAt(camT); controls.target.copy(camT);
       } else controls.update();
