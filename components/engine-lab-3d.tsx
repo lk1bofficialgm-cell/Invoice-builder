@@ -25,6 +25,7 @@ type Props = {
 };
 
 const W = 15, D = 11, H = 4.2; // room size (meters)
+const WALL = new THREE.MeshStandardMaterial({ color: 0x2e2652, roughness: 0.6, metalness: 0.35 });
 
 function starfield() {
   const c = document.createElement("canvas"); c.width = 512; c.height = 256;
@@ -62,7 +63,7 @@ function nameTag(text: string, color: string) {
 function wall(len: number, withWindow = false, wx = 0) {
   const g = new THREE.Group();
   const M = P.LabMat;
-  g.add(P.labBox(len, H, 0.3, M.panel, 0, H / 2, 0, 0.05));
+  g.add(P.labBox(len, H, 0.3, WALL, 0, H / 2, 0, 0.05));
   g.add(P.labBox(len, 0.35, 0.42, M.dark, 0, 0.18, 0.06, 0.04)); // skirting
   g.add(P.labBox(len, 0.3, 0.42, M.dark, 0, H - 0.15, 0.06, 0.04)); // top trim
   g.add(P.labStrip(len - 0.4, 0.05, 0.02, M.cyan, 0, 0.42, 0.28));
@@ -111,7 +112,7 @@ export function EngineLab3D(props: Props) {
     renderer.shadowMap.enabled = !small;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 0.9;
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -135,19 +136,19 @@ export function EngineLab3D(props: Props) {
     const composer = small ? null : new EffectComposer(renderer);
     if (composer) {
       composer.addPass(new RenderPass(scene, camera));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(el.clientWidth, el.clientHeight), 0.55, 0.45, 0.8));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(el.clientWidth, el.clientHeight), 0.4, 0.4, 0.88));
       composer.addPass(new OutputPass());
     }
 
     // ---------- lights ----------
-    scene.add(new THREE.HemisphereLight(0x9a8cff, 0x0a0816, 0.55));
-    const key = new THREE.DirectionalLight(0xe6e2ff, 1.3);
+    scene.add(new THREE.HemisphereLight(0x7a6cff, 0x080612, 0.3));
+    const key = new THREE.DirectionalLight(0xd8d2ff, 0.9);
     key.position.set(5, 12, 9); key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     Object.assign(key.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 });
     key.shadow.bias = -0.0005;
     scene.add(key);
-    for (const [c, x, z] of [[0x3ff0ff, -4, -2], [0xa855f7, 4, -2], [0x3ff0ff, 3, 3], [0xa855f7, -4, 3]] as const) { const l = new THREE.PointLight(c, 6, 9, 1.6); l.position.set(x, 3.2, z); scene.add(l); }
+    for (const [c, x, z] of [[0x3ff0ff, -4, -2], [0xa855f7, 4, -2], [0x3ff0ff, 3, 3], [0xa855f7, -4, 3]] as const) { const l = new THREE.PointLight(c, 3, 8, 1.8); l.position.set(x, 3.2, z); scene.add(l); }
 
     const anim: ((t: number, dt: number) => void)[] = [];
     const add = (p: P.Prop, x: number, z: number, ry = 0, s = 1) => P.place(scene, anim, p, x, z, ry, s);
@@ -168,7 +169,7 @@ export function EngineLab3D(props: Props) {
     big.mesh.position.set(1.6, 2.25, -D / 2 + 0.24); scene.add(big.mesh);
     scene.add(P.labBox(3.8, 2.1, 0.12, P.LabMat.trim, 1.6, 2.25, -D / 2 + 0.17, 0.03));
     const speed = makeInfoScreen("#a855f7", 1.6, 1.0);
-    const stand = new THREE.Group(); stand.position.set(5.6, 0, 1.4); stand.rotation.y = -0.9; scene.add(stand);
+    const stand = new THREE.Group(); stand.position.set(4.9, 0, 2.6); stand.rotation.y = 0.25; scene.add(stand);
     stand.add(P.labBox(0.14, 1.6, 0.14, P.LabMat.dark, 0, 0.8, 0, 0.03), P.labBox(0.6, 0.08, 0.5, P.LabMat.dark, 0, 0.04, 0, 0.02), P.labBox(1.7, 1.1, 0.08, P.LabMat.trim, 0, 2.05, 0, 0.02));
     speed.mesh.position.set(0, 2.05, 0.05); stand.add(speed.mesh);
     const paint = () => {
