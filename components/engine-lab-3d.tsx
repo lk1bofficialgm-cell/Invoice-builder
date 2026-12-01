@@ -16,6 +16,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import * as P from "./lab-props";
 import { makeInfoScreen } from "./station-rooms";
 import { makeChibi, lookFor, type Pose } from "./chibi";
+import { modelBay } from "./model-bay";
 
 type Props = {
   pct: number;
@@ -189,9 +190,11 @@ export function EngineLab3D(props: Props) {
     add(P.serverRack(2.6), -6.6, -4.6); add(P.serverRack(2.6), -5.6, -4.6); add(P.serverRack(2.2), -6.8, -3.5, Math.PI / 2);
     add(P.stasisTube("cyan", 2.4), 4.15, -4.6); add(P.stasisTube("violet", 2.4), 6.95, -4.6);
     add(P.shelf(), -6.95, -0.6, Math.PI / 2); add(P.chemBench(), -6.85, 1.9, Math.PI / 2);
-    const holo = P.holoGlobe(); add(holo, -1.2, -0.6, 0, 1.9);
-    const holoRing = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.33, 48), new THREE.MeshBasicMaterial({ color: 0x3ff0ff, transparent: true, opacity: 0.5, toneMapped: false }));
-    holoRing.rotation.x = -Math.PI / 2; holoRing.position.set(-1.2, 0.01, -0.6); scene.add(holoRing);
+    // Hikari's Model Bay: a capsule where a real model is built live from the subject in the scanning chair
+    const bay = modelBay();
+    bay.group.position.set(-2.6, 0, -0.9);
+    scene.add(bay.group);
+    add(P.holoGlobe(), 3.4, 2.6, 0, 1.2);
     add(P.monitorDesk(), 2.0, -2.9); add(P.monitorDesk(), -3.4, -3.0, 0.25);
     add(P.robotArm(), 4.9, -1.0, -0.6, 1.2); add(P.kiosk(), 6.6, -2.0, -Math.PI / 2);
     add(P.crate("cyan"), -6.4, 4.4, 0.3); add(P.crate("violet", 0.8), -6.4, 4.4, -0.2).position.y = 0.62; add(P.crate("violet"), 6.3, 4.3, -0.4);
@@ -204,11 +207,11 @@ export function EngineLab3D(props: Props) {
     const spots: Record<string, { x: number; z: number; ry: number; pose: Pose }> = {
       Daichi: { x: 2.0, z: -2.1, ry: Math.PI, pose: "computer" },
       Tetsu: { x: -3.2, z: -2.2, ry: Math.PI + 0.25, pose: "computer" },
-      Hikari: { x: -1.2, z: 0.9, ry: Math.PI, pose: "interact" },
+      Hikari: { x: -2.6 + bay.operator.x, z: -0.9 + bay.operator.z, ry: bay.operator.ry, pose: "interact" },
       Hayate: { x: 4.1, z: 0.2, ry: -2.4, pose: "lab" },
     };
     const colors: Record<string, string> = { Daichi: "#f97316", Tetsu: "#ffb020", Hikari: "#ff3fb4", Hayate: "#ef4444" };
-    const bots: { c: ReturnType<typeof makeChibi>; pose: Pose; phase: number }[] = [];
+    const bots: { c: ReturnType<typeof makeChibi>; pose: Pose; phase: number; name: string }[] = [];
     props.crew.forEach((a, i) => {
       const sp = spots[a.name]; if (!sp) return;
       const c = makeChibi(a.name, lookFor(a.name, i));
@@ -216,7 +219,7 @@ export function EngineLab3D(props: Props) {
       c.group.traverse((o) => { o.castShadow = true; });
       const tag = nameTag(a.name, colors[a.name] ?? "#a78bfa"); tag.position.set(0, 2.25, 0); c.group.add(tag);
       scene.add(c.group);
-      bots.push({ c, pose: sp.pose, phase: i * 1.7 });
+      bots.push({ c, pose: sp.pose, phase: i * 1.7, name: a.name });
     });
 
     // ---------- resize + loop ----------
@@ -227,10 +230,15 @@ export function EngineLab3D(props: Props) {
     ro.observe(el);
     const clock = new THREE.Clock();
     let raf = 0, repaint = 0;
+    const hikariHand = new THREE.Vector3();
     const loop = () => {
       const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
       for (const f of anim) f(t, dt);
       for (const b of bots) b.c.animate(b.pose, t, dt, b.phase);
+      // the beam comes from Hikari's right hand
+      const hk = bots.find((b) => b.name === "Hikari");
+      if (hk) hk.c.arms[1]?.getWorldPosition(hikariHand);
+      bay.update(t, dt, hk ? hikariHand.setY(hikariHand.y - 0.35) : undefined);
       if ((repaint += dt) > 5) { repaint = 0; paint(); }
       controls.update();
       if (composer) composer.render(); else renderer.render(scene, camera);
@@ -239,7 +247,7 @@ export function EngineLab3D(props: Props) {
     loop();
 
     return () => {
-      cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); pmrem.dispose();
+      cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); pmrem.dispose(); bay.dispose();
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose?.();
