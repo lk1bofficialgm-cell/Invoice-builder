@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { runAgent, apiConfigured } from "./run";
 import { snapshotAll } from "./backup";
 
-const MODEL = "claude-sonnet-5-5"; // smart enough to do real work, far cheaper than Opus
+const MODEL = "claude-haiku-5-5"; // the cheapest Claude model (owner asked for the cheapest possible)
 const EFFORT = "low";
 const GAP_MS = 40_000; // at most one turn every 40 s per agent
 
@@ -85,7 +85,7 @@ export async function runAutopilot(runId: string) {
           agentId: a.id,
           conversationId: convo,
           userText: prompt(round, left, a.name),
-          override: { model: MODEL, effort: EFFORT, searches: 1, deadline: end },
+          override: { model: MODEL, effort: EFFORT, searches: 0, deadline: end }, // no web searches: they cost extra
         })) {
           if (ev.type === "conversation") convo = ev.id;
           if (ev.type === "error") { await note(runId, `${a.name}: ${ev.message}`); return; }

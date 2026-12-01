@@ -156,9 +156,10 @@ async function buildSnapshot(agentId: string): Promise<Snapshot> {
     }),
     true,
   );
+  // at most 2 web searches per chat turn: each search costs extra on top of tokens
   const webSearch: Anthropic.Beta.BetaToolUnion = agent.model.startsWith("claude-haiku")
-    ? { type: "web_search_20250305", name: "web_search", max_uses: 5 }
-    : { type: "web_search_20260209", name: "web_search", max_uses: 5 };
+    ? { type: "web_search_20250305", name: "web_search", max_uses: 2 }
+    : { type: "web_search_20260209", name: "web_search", max_uses: 2 };
 
   return {
     model: agent.model,
@@ -221,7 +222,8 @@ export async function* runAgent(opts: {
     ...base,
     model: o.model ?? base.model,
     effort: o.effort ?? base.effort,
-    tools: base.tools.map((t) => {
+    // searches: 0 drops web search entirely (it costs extra per search)
+    tools: base.tools.filter((t) => !(o.searches === 0 && (t as { name?: string }).name === "web_search")).map((t) => {
       if ((t as { name?: string }).name !== "web_search") return t;
       const haiku = (o.model ?? base.model).startsWith("claude-haiku");
       return haiku
