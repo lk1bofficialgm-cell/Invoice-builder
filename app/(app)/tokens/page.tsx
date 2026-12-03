@@ -161,7 +161,7 @@ export default async function TokenVaultPage() {
             </div>
           </div>
         )}
-        <p className="mt-3 text-[11px] text-zinc-500">Counts fresh tokens: new input, output and cache writes. Claude Code work syncs after every reply; station calls are counted the moment they happen. This page refreshes itself every 30 seconds.</p>
+        <p className="mt-3 text-[11px] text-zinc-500">Counts fresh tokens: new input, output and cache writes. Claude Code work syncs every 2 minutes while a session runs; station calls are counted the moment they happen. This page refreshes itself every 30 seconds.</p>
       </section>
 
       {/* Totals */}
