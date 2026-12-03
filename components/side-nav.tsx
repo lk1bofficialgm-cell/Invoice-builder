@@ -32,6 +32,7 @@ const SECTIONS = (builderId: string): { title: string; links: NavLink[] }[] => [
   { title: "Rooms", links: [
     { href: "/factory", label: "Factory", icon: "▣", room: "factory" },
     { href: "/treasury", label: "Treasury", icon: "◇", room: "treasury" },
+    { href: "/tokens", label: "Token Vault", icon: "◈", room: "treasury" },
     { href: "/comms", label: "Comms Lab", icon: "✉", room: "comms", badge: "inbox" },
     { href: "/publishing", label: "Publishing Bay", icon: "➚", room: "publishing", badge: "due" },
     { href: "/war-room", label: "War Room", icon: "⚑", room: "war" },

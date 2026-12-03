@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { recordApiProblem, recordApiUsage } from "./usage";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings";
@@ -311,10 +312,12 @@ export async function* runAgent(opts: {
             : e instanceof Error
               ? e.message
               : String(e);
+      await recordApiProblem(msg);
       yield { type: "error", message: msg };
       return;
     }
 
+    await recordApiUsage(agent.name, snap.model, message.usage, opts.userText.slice(0, 120));
     messages.push({ role: "assistant", content: message.content });
 
     const toolUses = message.content.filter(
@@ -381,6 +384,7 @@ export async function askAgentOnce(agentId: string, question: string) {
     betas: betasFor(agent.model, false),
     ...(supportsFallback(agent.model) ? { fallbacks: "default" as const } : {}),
   });
+  await recordApiUsage(agent.name, agent.model, res.usage, `asked: ${question.slice(0, 100)}`);
   if (res.stop_reason === "refusal") return "(declined to answer)";
   return res.content
     .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")

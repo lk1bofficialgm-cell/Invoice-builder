@@ -14,6 +14,12 @@ model AppSettings {
   accentColor String   @default("#8b5cf6")
   tagline     String   @default("Train your agents. Grow your brain.")
   autopilotDaily Boolean @default(true) // the crew runs one autopilot session a day by themselves
+  // Token Vault (Kura): budgets and the last known state of each paid service
+  tokenBudgetDaily Int     @default(0)  // fresh tokens per day before Kura warns (0 = no budget)
+  hfCredits        Float?               // Higgsfield credits left, last time someone checked
+  hfCheckedAt      DateTime?
+  apiStatus        String  @default("") // last problem the station's own Claude API key hit ("" = fine)
+  apiStatusAt      DateTime?
   updatedAt   DateTime @updatedAt
 }
 
@@ -413,4 +419,29 @@ model EngineBench {
   note      String   @default("")
   by        String   @default("")
   createdAt DateTime @default(now())
+}
+
+// Token Vault: every bit of AI spend the station can see, from three places:
+//  - station:     the station's own Claude API calls (recorded automatically)
+//  - claude-code: work done for the owner in Claude Code sessions (imported from the session logs)
+//  - higgsfield:  art and 3D credits spent on Higgsfield
+model UsageEvent {
+  id           String   @id @default(cuid())
+  at           DateTime @default(now())
+  source       String // station | claude-code | higgsfield
+  who          String   @default("") // agent or job
+  model        String   @default("")
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  cacheRead    Int      @default(0)
+  cacheWrite   Int      @default(0)
+  calls        Int      @default(1)
+  usd          Float    @default(0) // what it would cost at Claude API list prices
+  credits      Float    @default(0) // Higgsfield credits
+  note         String   @default("")
+  key          String?  @unique // lets imports run twice without counting twice
+
+  @@index([at])
+  @@index([source, at])
+  @@index([who, at])
 }

@@ -3,7 +3,7 @@ import type { RoomId } from "@/lib/brain/stations";
 
 // Crew members that have their own badge in public/ui/crew. Anyone else
 // (agents the owner creates later) falls back to their emoji.
-const CREW_BADGES = new Set(["tetsu", "ren", "hikari", "kiyomi", "ryuuji", "yume", "daichi", "sora", "hayate", "kanon"]);
+const CREW_BADGES = new Set(["tetsu", "ren", "hikari", "kiyomi", "ryuuji", "yume", "daichi", "sora", "hayate", "kanon", "kura"]);
 
 export function hasCrewBadge(name: string) {
   return CREW_BADGES.has(name.trim().toLowerCase());

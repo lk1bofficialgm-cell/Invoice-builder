@@ -37,6 +37,7 @@ export const STATIONS = {
   writing: S("comms", "Writing"),
   waiting: S("review", "Waiting for your review"),
   accounting: S("treasury", "Counting money"),
+  budgeting: S("treasury", "Counting tokens in the Token Vault"),
 } as const;
 
 export type Status = keyof typeof STATIONS;

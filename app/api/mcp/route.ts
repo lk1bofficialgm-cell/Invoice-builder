@@ -8,6 +8,7 @@
 // Stateless Streamable HTTP: each POST is one JSON-RPC message (or a batch)
 // and gets a plain JSON reply.
 
+import { fresh, logUsage, modelLabel, vaultReport, type UsageIn } from "@/lib/brain/usage";
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
@@ -59,6 +60,11 @@ const OPS_TOOLS = [
   { name: "github_branch", description: "Make a work branch crew/<name> off the main game branch, for a fix.", inputSchema: obj({ name: s("Short name, e.g. fix-door-key") }, ["name"]) },
   { name: "github_write", description: "Write a file on a crew/... branch (never the main branch).", inputSchema: obj({ branch: s("crew/... branch"), path: s("File path"), content: s("Full new file content"), message: s("Commit message") }, ["branch", "path", "content", "message"]) },
   { name: "github_pr", description: "Open a pull request from a crew/... branch into the main game branch. The owner reviews and merges.", inputSchema: obj({ agent: s("Agent"), branch: s("crew/... branch"), title: s("Title"), body: s("What it fixes and how it was tested") }, ["agent", "branch", "title", "body"]) },
+  // --- Token Vault (Kura) ---
+  { name: "log_usage", description: "Add AI spend to the Token Vault: Claude Code work (tokens per job) or Higgsfield credits. rows: [{source: 'claude-code'|'higgsfield', who, model, inputTokens, outputTokens, cacheRead, cacheWrite, calls, credits, note, at, key}]. Give each row a key so importing twice never counts twice.", inputSchema: obj({ rows: { type: "array", items: { type: "object" } } }, ["rows"]) },
+  { name: "usage_report", description: "Read the Token Vault: spend in the last 24 hours and 7 days by source, the biggest spenders, Higgsfield credits left and the station API status.", inputSchema: obj({ days: { type: "number" } }) },
+  { name: "set_budget", description: "Set Token Vault numbers: daily fresh-token budget (0 = none) and/or the Higgsfield credits left right now.", inputSchema: obj({ tokenBudgetDaily: { type: "number" }, hfCredits: { type: "number" } }) },
+
   // --- The Council ---
   { name: "council_open", description: "Open a council session on a topic (e.g. 'Embervale playtest review').", inputSchema: obj({ topic: s("Topic") }, ["topic"]) },
   { name: "council_say", description: "Speak in a council session. kind: say (talk/argue), finding, bug, idea, vote (your vote on a proposal), decision (chief only).", inputSchema: obj({ council_id: s("Council id (default: latest open)"), agent: s("Agent speaking"), kind: s("Kind", { enum: ["say", "finding", "bug", "idea", "vote", "decision"] }), text: s("What they say"), link: s("Optional link, e.g. a GitHub issue") }, ["agent", "text"]) },
@@ -507,6 +513,30 @@ async function callTool(name: string, a: Args): Promise<string> {
       const url = await ghg.openPR(`${ag.emoji} ${ag.name}`, String(a.branch), String(a.title), String(a.body));
       await think(ag.id, `Opened a pull request: ${a.title}`, "decision");
       return `PR opened: ${url}`;
+    }
+    case "log_usage": {
+      const rows = Array.isArray(a.rows) ? (a.rows as UsageIn[]) : [];
+      const r = await logUsage(rows);
+      return `Token Vault: ${r.added} added, ${r.skipped} already there.`;
+    }
+    case "usage_report": {
+      const v = await vaultReport(Math.min(60, Math.max(1, Number(a.days ?? 7))));
+      const f = (n: number) => n.toLocaleString("en-US");
+      const lines = [
+        `Last 24h: ${f(fresh(v.last24))} fresh tokens (${f(v.last24.cacheRead)} cache reads), about $${v.last24.usd.toFixed(2)} at API prices, ${v.last24.credits.toFixed(2)} Higgsfield credits.`,
+        `Last 7 days: ${f(fresh(v.last7))} fresh tokens, about $${v.last7.usd.toFixed(2)}, ${v.last7.credits.toFixed(2)} Higgsfield credits.`,
+        `Station API: ${v.settings?.apiStatus || "working"}. Higgsfield credits left: ${v.settings?.hfCredits ?? "unknown"}.`,
+        "Top spenders:",
+        ...v.who.slice(0, 8).map((w) => `- ${w.name || "?"}: ${f(fresh(w))} fresh, $${w.usd.toFixed(2)} (${w.models.map(modelLabel).join(", ")})`),
+      ];
+      return lines.join("\n");
+    }
+    case "set_budget": {
+      const data: { tokenBudgetDaily?: number; hfCredits?: number; hfCheckedAt?: Date } = {};
+      if (a.tokenBudgetDaily != null) data.tokenBudgetDaily = Math.max(0, Math.round(Number(a.tokenBudgetDaily)));
+      if (a.hfCredits != null) { data.hfCredits = Number(a.hfCredits); data.hfCheckedAt = new Date(); }
+      await prisma.appSettings.upsert({ where: { id: "app" }, update: data, create: { id: "app", ...data } });
+      return "Token Vault updated.";
     }
     case "council_open": {
       const c = await prisma.council.create({ data: { topic: String(a.topic).slice(0, 200) } });

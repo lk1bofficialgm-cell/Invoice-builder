@@ -435,7 +435,7 @@ export function makeChibi(name: string, look: Look = lookFor(name, -1)): Chibi {
 /** Which animation a status uses. */
 export function poseFor(status: string): Pose {
   switch (status) {
-    case "coding": case "writing": case "accounting": case "publishing": return "computer";
+    case "coding": case "writing": case "accounting": case "budgeting": case "publishing": return "computer";
     case "researching": case "browsing": case "remembering": case "thinking": return "interact";
     case "designing": case "testing": return "lab";
     case "waiting": return "wave";
