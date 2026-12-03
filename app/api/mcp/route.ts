@@ -65,6 +65,8 @@ const OPS_TOOLS = [
   { name: "usage_report", description: "Read the Token Vault: spend in the last 24 hours and 7 days by source, the biggest spenders, Higgsfield credits left and the station API status.", inputSchema: obj({ days: { type: "number" } }) },
   { name: "set_budget", description: "Set Token Vault numbers: daily fresh-token budget (0 = none) and/or the Higgsfield credits left right now.", inputSchema: obj({ tokenBudgetDaily: { type: "number" }, hfCredits: { type: "number" } }) },
 
+  { name: "merge_agent", description: "Fold one crew member into another: back them up, move their memories, skills, reviews and Council posts to the one taking over, add a line to that one's role, then remove them. If the removed one is the Station Chief, the one taking over becomes Station Chief. Only do this with the owner's OK.", inputSchema: obj({ from: s("Agent to remove"), into: s("Agent taking over"), duty: s("One line added to the taker's role, e.g. 'Also owns sound.'") }, ["from", "into"]) },
+
   // --- The Council ---
   { name: "council_open", description: "Open a council session on a topic (e.g. 'Embervale playtest review').", inputSchema: obj({ topic: s("Topic") }, ["topic"]) },
   { name: "council_say", description: "Speak in a council session. kind: say (talk/argue), finding, bug, idea, vote (your vote on a proposal), decision (chief only).", inputSchema: obj({ council_id: s("Council id (default: latest open)"), agent: s("Agent speaking"), kind: s("Kind", { enum: ["say", "finding", "bug", "idea", "vote", "decision"] }), text: s("What they say"), link: s("Optional link, e.g. a GitHub issue") }, ["agent", "text"]) },
@@ -537,6 +539,29 @@ async function callTool(name: string, a: Args): Promise<string> {
       if (a.hfCredits != null) { data.hfCredits = Number(a.hfCredits); data.hfCheckedAt = new Date(); }
       await prisma.appSettings.upsert({ where: { id: "app" }, update: data, create: { id: "app", ...data } });
       return "Token Vault updated.";
+    }
+    case "merge_agent": {
+      const from = await agentByName(a.from);
+      const into = await agentByName(a.into);
+      if (from.id === into.id) return "Pick two different agents.";
+      await snapshotAgent(from.id, `before merging into ${into.name}`);
+      await snapshotAgent(into.id, `before taking over ${from.name}`);
+      const tag = (c: string) => (c.startsWith(`[from ${from.name}] `) ? c : `[from ${from.name}] ${c}`);
+      const mems = await prisma.memory.findMany({ where: { agentId: from.id } });
+      for (const m of mems) await prisma.memory.update({ where: { id: m.id }, data: { agentId: into.id, content: tag(m.content) } });
+      const skills = await prisma.skill.updateMany({ where: { agentId: from.id }, data: { agentId: into.id } });
+      const reviews = await prisma.review.updateMany({ where: { agentId: from.id }, data: { agentId: into.id } });
+      await prisma.councilPost.updateMany({ where: { agentId: from.id }, data: { agentId: into.id } });
+      await prisma.engineTask.updateMany({ where: { owner: from.name }, data: { owner: into.name } });
+      const fresh = await prisma.agent.findUniqueOrThrow({ where: { id: into.id } });
+      const duty = String(a.duty ?? "").trim();
+      await prisma.agent.update({
+        where: { id: into.id },
+        data: { ...(duty && !fresh.role.includes(duty) ? { role: `${fresh.role} ${duty}`.trim().slice(0, 300) } : {}), ...(from.isBuilder ? { isBuilder: true } : {}) },
+      });
+      await prisma.agent.delete({ where: { id: from.id } });
+      await prisma.memory.create({ data: { agentId: into.id, kind: "fact", source: "user", content: `On ${new Date().toISOString().slice(0, 10)} ${from.name} (${from.role.slice(0, 120)}) was merged into you. Their memories are marked [from ${from.name}].` } });
+      return `${from.name} merged into ${into.name}: ${mems.length} memories, ${skills.count} skills, ${reviews.count} reviews moved.${from.isBuilder ? ` ${into.name} is now Station Chief.` : ""} A backup of both is saved.`;
     }
     case "council_open": {
       const c = await prisma.council.create({ data: { topic: String(a.topic).slice(0, 200) } });

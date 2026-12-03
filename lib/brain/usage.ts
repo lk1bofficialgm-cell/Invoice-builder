@@ -43,7 +43,7 @@ export async function recordApiProblem(message: string) {
 
 export type UsageIn = Partial<Tokens> & { key?: string; at?: string; source: string; who?: string; model?: string; calls?: number; credits?: number; note?: string };
 
-/** Add usage from outside (Claude Code sessions, Higgsfield). Rows with a key already stored are skipped. */
+/** Add usage from outside (Claude Code sessions, Higgsfield). A row whose key is already stored replaces it, so a sync can re-send a growing hour. */
 export async function logUsage(rows: UsageIn[]) {
   let added = 0, skipped = 0;
   for (const r of rows.slice(0, 2000)) {
@@ -54,9 +54,15 @@ export async function logUsage(rows: UsageIn[]) {
       usd: r.source === "higgsfield" ? 0 : usdFor(String(r.model ?? ""), t), at: r.at ? new Date(r.at) : new Date(),
     };
     if (r.key) {
-      const hit = await prisma.usageEvent.findUnique({ where: { key: String(r.key) }, select: { id: true } });
-      if (hit) { skipped++; continue; }
-      await prisma.usageEvent.create({ data: { ...data, key: String(r.key).slice(0, 190) } });
+      const key = String(r.key).slice(0, 190);
+      const hit = await prisma.usageEvent.findUnique({ where: { key }, select: { id: true, inputTokens: true, outputTokens: true, cacheRead: true, cacheWrite: true, credits: true } });
+      if (hit) {
+        const same = hit.inputTokens === data.inputTokens && hit.outputTokens === data.outputTokens && hit.cacheRead === data.cacheRead && hit.cacheWrite === data.cacheWrite && hit.credits === data.credits;
+        if (!same) await prisma.usageEvent.update({ where: { key }, data });
+        skipped++;
+        continue;
+      }
+      await prisma.usageEvent.create({ data: { ...data, key } });
     } else await prisma.usageEvent.create({ data });
     added++;
   }
@@ -82,6 +88,7 @@ export async function vaultReport(days = 14) {
   const byWho = new Map<string, Sum & { models: Set<string>; last: number }>();
   const last24 = zero(), last7 = zero();
   for (const e of events) {
+    if (e.source === "limit") continue;
     const d = e.at.toISOString().slice(0, 10);
     const row = byDay.get(d) ?? {};
     row[e.source] = add(row[e.source] ?? zero(), e);
@@ -104,9 +111,21 @@ export async function vaultReport(days = 14) {
     usd: g._sum.usd ?? 0, credits: g._sum.credits ?? 0, calls: g._sum.calls ?? 0,
   }]));
   const hf = await prisma.usageEvent.findMany({ where: { source: "higgsfield" }, orderBy: { at: "desc" }, take: 30 });
+  // Live: the last hour, the rolling 5-hour window (the size of Claude Code's usage limit) and the newest record
+  const hour = zero(), window5 = zero();
+  for (const e of events) {
+    if (e.source === "higgsfield" || e.source === "limit") continue;
+    const age = now - e.at.getTime();
+    if (age < 3_600_000) add(hour, e);
+    if (age < 5 * 3_600_000) add(window5, e);
+  }
+  const [newest, limits] = await Promise.all([
+    prisma.usageEvent.findFirst({ where: { source: { in: ["claude-code", "station"] } }, orderBy: { updatedAt: "desc" }, select: { updatedAt: true } }),
+    prisma.usageEvent.findMany({ where: { source: "limit" }, orderBy: { at: "desc" }, take: 8 }),
+  ]);
   return {
     days: dayList, last24, last7, totals, settings, agents,
     who: [...byWho.entries()].map(([name, s]) => ({ name, ...s, models: [...s.models] })).sort((a, b) => fresh(b) - fresh(a)),
-    hf,
+    hf, hour, window5, limits, syncedAt: newest?.updatedAt ?? null,
   };
 }

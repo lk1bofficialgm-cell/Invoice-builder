@@ -428,7 +428,7 @@ model EngineBench {
 model UsageEvent {
   id           String   @id @default(cuid())
   at           DateTime @default(now())
-  source       String // station | claude-code | higgsfield
+  source       String // station | claude-code | higgsfield | limit (a Claude Code usage-limit hit)
   who          String   @default("") // agent or job
   model        String   @default("")
   inputTokens  Int      @default(0)
@@ -440,6 +440,7 @@ model UsageEvent {
   credits      Float    @default(0) // Higgsfield credits
   note         String   @default("")
   key          String?  @unique // lets imports run twice without counting twice
+  updatedAt    DateTime @default(now()) @updatedAt
 
   @@index([at])
   @@index([source, at])
