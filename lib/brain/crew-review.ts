@@ -21,5 +21,6 @@ export const KURA_NOTES = [
   "Eight helpers at once used up the 5-hour limit in about an hour, three times, and each restart re-read everything. Two at a time finishes sooner overall.",
   "Over 95% of tokens are cheap cache re-reads. The ones that cost are fresh tokens: new input, output and cache writes.",
   "The station's own Claude API has no credit, so crew members cannot work by themselves. Every job so far ran inside Claude Code.",
+  "Dec 3: the crew went from 10 to 6. Kura took over Kiyomi's checks and Ryuuji's Station Chief seat; Sora took Ren's balance, Tetsu took Daichi's engine, Hayate took Kanon's sound.",
   "Higgsfield is nearly empty: the scythe fighter needs 14 credits to finish.",
 ];
