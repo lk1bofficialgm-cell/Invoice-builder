@@ -24,6 +24,8 @@ function short(x: number) {
   if (x >= 1e3) return `${(x / 1e3).toFixed(x >= 1e5 ? 0 : 1)}K`;
   return String(Math.round(x));
 }
+/** Axis labels: whole numbers where possible (20M, 500K) so they stay narrow on phones. */
+const axis = (x: number) => (x >= 1e6 && x % 1e6 === 0 ? `${x / 1e6}M` : x >= 1e3 && x % 1e3 === 0 && x < 1e6 ? `${x / 1e3}K` : short(x));
 const usd = (x: number) => (x >= 100 ? `$${Math.round(x).toLocaleString("en-US")}` : `$${x.toFixed(2)}`);
 function ago(d?: Date | null) {
   if (!d) return "never";
@@ -36,7 +38,7 @@ type Day = { day: string; code: number; station: number; hf: number };
 
 /** Fresh tokens per day as stacked bars. Two sizes: a 7-day phone chart with big labels, a 14-day desktop chart. */
 function BurnChart({ days, phone }: { days: Day[]; phone?: boolean }) {
-  const W = phone ? 360 : 760, H = phone ? 200 : 220, PADL = phone ? 40 : 52, PADB = phone ? 24 : 26, PADT = 10, FS = phone ? 11 : 10;
+  const W = phone ? 360 : 760, H = phone ? 200 : 220, PADL = phone ? 44 : 52, PADB = phone ? 24 : 26, PADT = 10, FS = phone ? 11 : 10;
   const maxDay = Math.max(1, ...days.map((d) => d.code + d.station));
   const p = 10 ** Math.floor(Math.log10(maxDay)), m = Math.ceil(maxDay / p);
   const top = (m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
@@ -48,7 +50,7 @@ function BurnChart({ days, phone }: { days: Day[]; phone?: boolean }) {
       {ticks.map((t) => (
         <g key={t}>
           <line x1={PADL} x2={W} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,0.07)" />
-          <text x={PADL - 6} y={y(t) + 4} textAnchor="end" fontSize={FS} fill="#8b93a7" fontFamily="var(--font-mono), monospace">{short(t)}</text>
+          <text x={PADL - 6} y={y(t) + 4} textAnchor="end" fontSize={FS} fill="#8b93a7" fontFamily="var(--font-mono), monospace">{axis(t)}</text>
         </g>
       ))}
       {days.map((d, i) => {

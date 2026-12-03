@@ -17,7 +17,7 @@ export const CREW_REVIEW: { name: string; verdict: Verdict; into?: string; shipp
 ];
 
 export const KURA_NOTES = [
-  "The Commander (the main chat) burns more than any crew member: about 40% of fresh tokens and three quarters of all tokens. A long chat re-reads its whole history every turn, so start a fresh session for each big job.",
+  "The Commander (the main chat) burns more than any crew member: more than 40% of fresh tokens and about three quarters of all tokens. A long chat re-reads its whole history every turn, so start a fresh session for each big job.",
   "Eight helpers at once used up the 5-hour limit in about an hour, three times, and each restart re-read everything. Two at a time finishes sooner overall.",
   "Over 95% of tokens are cheap cache re-reads. The ones that cost are fresh tokens: new input, output and cache writes.",
   "The station's own Claude API has no credit, so crew members cannot work by themselves. Every job so far ran inside Claude Code.",
