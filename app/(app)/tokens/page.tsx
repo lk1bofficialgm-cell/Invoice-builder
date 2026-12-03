@@ -72,7 +72,8 @@ export default async function TokenVaultPage() {
       {/* Lobby */}
       <section className="relative overflow-hidden border border-teal-400/30" style={{ minHeight: 300 }}>
         <img src="/ui/rooms/vault-lobby.webp" alt="Kura's Token Vault: a dark station office with glowing charts, vault drawers and a porthole full of stars" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "60% 40%" }} />
-        <div className="absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(5,8,14,0.94) 0%, rgba(5,8,14,0.78) 38%, rgba(5,8,14,0.1) 75%)" }} />
+        <div className="absolute inset-0 md:hidden" style={{ background: "linear-gradient(180deg, rgba(5,8,14,0.55) 0%, rgba(5,8,14,0.92) 55%, rgba(5,8,14,0.97) 100%)" }} />
+        <div className="absolute inset-0 hidden md:block" style={{ background: "linear-gradient(90deg, rgba(5,8,14,0.94) 0%, rgba(5,8,14,0.78) 38%, rgba(5,8,14,0.1) 75%)" }} />
         <div className="relative flex min-h-[300px] flex-col justify-end gap-4 p-5 md:p-8">
           <div className="flex items-center gap-3">
             <AgentIcon name="Kura" emoji="🪙" size={56} />
@@ -120,7 +121,8 @@ export default async function TokenVaultPage() {
           </div>
         </div>
         <p className="mb-3 text-xs text-zinc-400">Fresh tokens only (new input, output and cache writes). Hover a bar for the numbers.</p>
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Fresh tokens per day for the last 14 days, split into Claude Code work and the station's own API">
+        <div className="-mx-1 overflow-x-auto px-1">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[620px]" role="img" aria-label="Fresh tokens per day for the last 14 days, split into Claude Code work and the station's own API">
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PADL} x2={W} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,0.07)" />
@@ -143,6 +145,7 @@ export default async function TokenVaultPage() {
           })}
           <line x1={PADL} x2={W} y1={H - PADB} y2={H - PADB} stroke="rgba(255,255,255,0.25)" />
         </svg>
+        </div>
         <details className="mt-3 text-xs text-zinc-400">
           <summary className="cursor-pointer select-none text-zinc-300">Show as a table</summary>
           <table className="mt-2 w-full font-mono">
