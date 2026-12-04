@@ -33,7 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div style={{ ["--accent" as string]: settings.accentColor }} className="min-h-screen md:flex">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-zinc-800/80 bg-zinc-950/60 p-4 backdrop-blur md:block">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 overflow-y-auto border-r border-zinc-800/80 bg-zinc-950/60 p-4 backdrop-blur [scrollbar-width:thin] md:block">
         {nav}
       </aside>
       <details className="sticky top-0 z-40 border-b border-zinc-800 bg-zinc-950/90 p-4 backdrop-blur md:hidden">

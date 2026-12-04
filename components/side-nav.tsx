@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { signOut } from "next-auth/react";
 import type { RoomId } from "@/lib/brain/stations";
 import { AgentIcon, LogoIcon, RoomIcon } from "./icons";
 
@@ -71,7 +72,7 @@ export function SideNav({ appName, builderId, pending, agents, issues, bad, inbo
               const count = l.badge === "pending" ? pending : l.badge === "inbox" ? inbox : l.badge === "due" ? due : 0;
               return (
                 <Link key={l.href} href={l.href}
-                  className={`relative flex items-center gap-3 px-3 py-1.5 transition ${on ? "bg-[color-mix(in_srgb,var(--accent)_16%,transparent)] text-white" : "text-zinc-300 hover:bg-zinc-800/60 hover:text-white"}`}>
+                  className={`relative flex items-center gap-3 px-3 py-1 transition ${on ? "bg-[color-mix(in_srgb,var(--accent)_16%,transparent)] text-white" : "text-zinc-300 hover:bg-zinc-800/60 hover:text-white"}`}>
                   {on && <span className="absolute inset-y-1 left-0 w-0.5" style={{ background: "var(--accent)", boxShadow: "0 0 10px var(--accent)" }} />}
                   {l.room
                     ? <RoomIcon id={l.room} size={20} className={`-mx-0.5 ${on ? "" : "opacity-80"}`} />
@@ -93,12 +94,12 @@ export function SideNav({ appName, builderId, pending, agents, issues, bad, inbo
         ))}
       </nav>
 
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-col">
         <div className="eyebrow mb-2 flex items-center justify-between px-3">
           <span>Crew</span>
           <span className="text-cyan-300">{working}/{agents.length} active</span>
         </div>
-        <div className="-mr-2 flex flex-col gap-0.5 overflow-y-auto pr-2 text-sm">
+        <div className="flex flex-col gap-0.5 text-sm">
           {agents.map((a) => {
             const on = path.startsWith(`/agents/${a.id}`);
             return (
@@ -125,6 +126,11 @@ export function SideNav({ appName, builderId, pending, agents, issues, bad, inbo
         <Link href="/learning" className="flex justify-between hover:text-white"><span>Learning</span>
           <span style={{ color: bad ? "#ff4d6d" : issues ? "#ffb020" : "#4ade80" }}>{bad ? "PROBLEM" : issues ? "CHECK" : "OK"}</span></Link>
       </div>
+
+      <button type="button" onClick={() => signOut({ callbackUrl: "/login" })}
+        className="mt-auto px-3 py-1 text-left font-mono text-[11px] uppercase tracking-widest text-zinc-500 hover:text-red-300">
+        ⏻ Sign out
+      </button>
     </div>
   );
 }
